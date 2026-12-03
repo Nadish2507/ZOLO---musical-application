@@ -14,6 +14,14 @@ const variants: Record<Variant, string> = {
   quiet: 'bg-raised text-ink hover:bg-white/10',
 }
 
+export function buttonClassName(variant: Variant = 'primary', className?: string): string {
+  return cn(
+    'inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
+    variants[variant],
+    className,
+  )
+}
+
 export function Button({
   variant = 'primary',
   className,
@@ -24,11 +32,7 @@ export function Button({
   return (
     <button
       type={type}
-      className={cn(
-        'inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
-        variants[variant],
-        className,
-      )}
+      className={buttonClassName(variant, className)}
       {...props}
     >
       {children}

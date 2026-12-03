@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Button } from '@/components/ui/Button'
+import { buttonClassName } from '@/components/ui/Button'
 
 export function NotFoundPage() {
   return (
@@ -12,11 +12,11 @@ export function NotFoundPage() {
         The route you requested does not exist on ZOLO. Return to discovery or search the catalogue.
       </p>
       <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Link to="/">
-          <Button>Back to Home</Button>
+        <Link to="/" className={buttonClassName('primary')}>
+          Back to Home
         </Link>
-        <Link to="/search">
-          <Button variant="ghost">Search Music</Button>
+        <Link to="/search" className={buttonClassName('ghost')}>
+          Search Music
         </Link>
       </div>
     </div>

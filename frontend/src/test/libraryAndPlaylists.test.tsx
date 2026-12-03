@@ -32,12 +32,12 @@ describe('Phase 5 Playlists, Library, Liked & History', () => {
     const user = userEvent.setup({ delay: null })
     renderAt('/library')
 
-    await user.click(screen.getByRole('button', { name: /new playlist/i }))
+    await user.click(await screen.findByRole('button', { name: /new playlist/i }))
     const createDialog = screen.getByRole('dialog', { name: /create playlist/i })
     await user.type(within(createDialog).getByLabelText(/playlist name/i), 'Night Mix')
     await user.click(within(createDialog).getByRole('button', { name: /^create playlist$/i }))
 
-    expect(screen.getByRole('heading', { name: 'Night Mix' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Night Mix' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /add songs/i }))
     const addButtons = screen.getAllByRole('button', { name: /^add$/i })
@@ -77,13 +77,13 @@ describe('Phase 5 Playlists, Library, Liked & History', () => {
     expect(useLibraryStore.getState().history).toHaveLength(1)
 
     renderAt('/liked')
-    expect(screen.getByText('Glass Harbor')).toBeInTheDocument()
+    expect(await screen.findByText('Glass Harbor')).toBeInTheDocument()
     await user.type(screen.getByLabelText(/filter liked songs/i), 'Window')
     expect(screen.queryByText('Glass Harbor')).not.toBeInTheDocument()
     expect(screen.getByText('Window Seat')).toBeInTheDocument()
 
     renderAt('/history')
-    expect(screen.getByText(/1 unique playback session/i)).toBeInTheDocument()
+    expect(await screen.findByText(/1 unique playback session/i)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /clear history/i }))
     expect(useLibraryStore.getState().history).toHaveLength(0)
   })

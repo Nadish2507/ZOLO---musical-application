@@ -23,7 +23,7 @@ describe('Phase 5 Home, Search, Album & Artist pages', () => {
     useLibraryStore.getState().recordHistory('glass-harbor', 'session-hist-1')
 
     renderAt('/')
-    expect(screen.getByRole('heading', { name: /recently played/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /recently played/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /trending songs/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /new releases/i })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /popular artists/i })).toBeInTheDocument()
@@ -37,7 +37,7 @@ describe('Phase 5 Home, Search, Album & Artist pages', () => {
     const user = userEvent.setup()
     renderAt('/search')
 
-    await user.click(screen.getByRole('button', { name: /nova ell/i }))
+    await user.click(await screen.findByRole('button', { name: /nova ell/i }))
     expect(screen.getByRole('heading', { name: /results for "nova ell"/i })).toBeInTheDocument()
     expect(useLibraryStore.getState().searchHistory).toContain('Nova Ell')
 
@@ -51,16 +51,17 @@ describe('Phase 5 Home, Search, Album & Artist pages', () => {
 
   it('allows saving and queuing an album, and following an artist', async () => {
     const user = userEvent.setup()
-    renderAt('/album/afterglow-maps')
+    const albumView = renderAt('/album/afterglow-maps')
 
-    await user.click(screen.getByRole('button', { name: /save album/i }))
+    await user.click(await screen.findByRole('button', { name: /save album/i }))
     expect(useLibraryStore.getState().savedAlbumIds).toContain('afterglow-maps')
 
     await user.click(screen.getByRole('button', { name: /queue album/i }))
     expect(usePlayerStore.getState().queue.length).toBe(5)
+    albumView.unmount()
 
     renderAt('/artist/nova-ell')
-    await user.click(screen.getByRole('button', { name: /follow artist/i }))
+    await user.click(await screen.findByRole('button', { name: /follow artist/i }))
     expect(useLibraryStore.getState().followedArtistIds).toContain('nova-ell')
   })
 })

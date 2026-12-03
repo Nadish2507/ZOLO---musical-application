@@ -16,7 +16,7 @@ describe('Phase 5 AdminDashboardPage', () => {
     const spy = vi.spyOn(adminApi, 'createAdminSong').mockRejectedValueOnce(new Error('Offline'))
 
     renderAdmin()
-    expect(screen.getByRole('heading', { name: /zolo admin dashboard/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /zolo admin dashboard/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /songs/i }))
     await user.click(screen.getByRole('button', { name: /add artist credit/i }))
@@ -33,7 +33,7 @@ describe('Phase 5 AdminDashboardPage', () => {
     const user = userEvent.setup()
     renderAdmin()
 
-    await user.click(screen.getByRole('tab', { name: /artists/i }))
+    await user.click(await screen.findByRole('tab', { name: /artists/i }))
     expect(screen.getByRole('heading', { name: /create artist/i })).toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: /albums/i }))

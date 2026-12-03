@@ -32,7 +32,7 @@ describe('ZOLO AppShell & Phase 3 interactions', () => {
     const searchInput = screen.getByRole('searchbox', { name: /global music search/i })
     await user.type(searchInput, 'Afterglow{enter}')
 
-    expect(screen.getByRole('heading', { name: /results for "afterglow"/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /results for "afterglow"/i })).toBeInTheDocument()
   })
 
   it('opens and closes the mobile navigation drawer', async () => {
@@ -55,7 +55,7 @@ describe('ZOLO AppShell & Phase 3 interactions', () => {
     await user.type(input, 'Late Coding')
     await user.click(screen.getByRole('button', { name: /^create$/i }))
 
-    expect(screen.getByRole('heading', { name: 'Late Coding' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Late Coding' })).toBeInTheDocument()
   })
 
   it('shows API-unavailable error on login without simulating a session', async () => {
@@ -63,7 +63,7 @@ describe('ZOLO AppShell & Phase 3 interactions', () => {
     const spy = vi.spyOn(authApi, 'login').mockRejectedValueOnce(new Error('Network Error'))
     renderAt('/login')
 
-    await user.type(screen.getByLabelText(/^email$/i), 'listener@zolo.app')
+    await user.type(await screen.findByLabelText(/^email$/i), 'listener@zolo.app')
     await user.type(screen.getByLabelText(/^password$/i), 'secret123')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 

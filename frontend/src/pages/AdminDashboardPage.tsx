@@ -29,7 +29,7 @@ import {
   type AdminStatsResponse,
 } from '@/api/admin'
 import { getErrorMessage } from '@/api/errors'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader, Section } from '@/components/ui/PageHeader'
 import { TextField } from '@/components/ui/TextField'
 import {
@@ -311,8 +311,8 @@ export function AdminDashboardPage() {
           </div>
         </div>
         {!user ? (
-          <Link to="/login">
-            <Button variant="ghost">Sign In as Admin</Button>
+          <Link to="/login" className={buttonClassName('ghost')}>
+            Sign In as Admin
           </Link>
         ) : null}
       </div>

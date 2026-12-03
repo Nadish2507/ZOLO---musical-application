@@ -11,35 +11,36 @@ function renderRoute(initialEntry: string) {
 }
 
 describe('ZOLO router', () => {
-  it('renders the Home page at /', () => {
+  it('renders the Home page at /', async () => {
     renderRoute('/')
-    expect(screen.getByRole('heading', { name: /your sound\. your world\./i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /your sound\. your world\./i })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: /music player/i })).toBeInTheDocument()
   })
 
-  it('renders search results at /search?q=Nova', () => {
+  it('renders search results at /search?q=Nova', async () => {
     renderRoute('/search?q=Nova')
-    expect(screen.getByRole('heading', { name: /results for "nova"/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /results for "nova"/i })).toBeInTheDocument()
     expect(screen.getByText('Afterglow Maps')).toBeInTheDocument()
   })
 
-  it('renders album, artist, and curated playlist routes', () => {
+  it('renders album, artist, and curated playlist routes', async () => {
     renderRoute('/album/afterglow-maps')
-    expect(screen.getByRole('heading', { name: 'Afterglow Maps' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Afterglow Maps' })).toBeInTheDocument()
   })
 
-  it('renders artist details at /artist/nova-ell', () => {
+  it('renders artist details at /artist/nova-ell', async () => {
     renderRoute('/artist/nova-ell')
-    expect(screen.getByRole('heading', { name: 'Nova Ell' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Nova Ell' })).toBeInTheDocument()
   })
 
-  it('renders playlist details at /playlist/violet-hour', () => {
+  it('renders playlist details at /playlist/violet-hour', async () => {
     renderRoute('/playlist/violet-hour')
-    expect(screen.getByRole('heading', { name: 'Violet Hour' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Violet Hour' })).toBeInTheDocument()
   })
 
-  it('renders library, auth, settings, and admin routes', () => {
+  it('renders library, auth, settings, and admin routes', async () => {
     const cases: Array<[string, RegExp]> = [
+      ['/library', /your library/i],
       ['/liked', /liked songs/i],
       ['/history', /listening history/i],
       ['/settings', /settings/i],
@@ -50,14 +51,14 @@ describe('ZOLO router', () => {
 
     for (const [path, heading] of cases) {
       const view = renderRoute(path)
-      expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
       view.unmount()
     }
   })
 
-  it('renders NotFoundPage for unknown routes', () => {
+  it('renders NotFoundPage for unknown routes', async () => {
     renderRoute('/does-not-exist')
-    expect(screen.getByRole('heading', { name: /page not found/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: /page not found/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /back to home/i })).toBeInTheDocument()
   })
 })

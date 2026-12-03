@@ -35,7 +35,7 @@ describe('ZOLO Phase 4 Player UI & AudioEngine', () => {
     const user = userEvent.setup()
     renderAt('/')
 
-    await user.click(screen.getByRole('button', { name: /^play kite season$/i }))
+    await user.click(await screen.findByRole('button', { name: /^play kite season$/i }))
 
     const player = screen.getByRole('region', { name: /music player/i })
     expect(within(player).getByText('Kite Season')).toBeInTheDocument()
@@ -59,7 +59,8 @@ describe('ZOLO Phase 4 Player UI & AudioEngine', () => {
     const user = userEvent.setup()
     renderAt('/')
 
-    await user.click(screen.getAllByRole('button', { name: /^play glass harbor$/i })[0]!)
+    const playBtns = await screen.findAllByRole('button', { name: /^play glass harbor$/i })
+    await user.click(playBtns[0]!)
     const audio = screen.getByTestId('zolo-audio-engine') as HTMLAudioElement
 
     Object.defineProperty(audio, 'duration', { configurable: true, value: 214 })
@@ -88,7 +89,8 @@ describe('ZOLO Phase 4 Player UI & AudioEngine', () => {
     const user = userEvent.setup()
     renderAt('/')
 
-    await user.click(screen.getAllByRole('button', { name: /add glass harbor to queue/i })[0]!)
+    const addBtns = await screen.findAllByRole('button', { name: /add glass harbor to queue/i })
+    await user.click(addBtns[0]!)
     await user.click(screen.getAllByRole('button', { name: /add window seat to queue/i })[0]!)
 
     await user.click(screen.getByRole('button', { name: /toggle queue/i }))

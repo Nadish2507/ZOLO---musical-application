@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { ArrowDown, ArrowUp, ListMusic, Trash2, X } from 'lucide-react'
 import { Artwork } from '@/components/ui/Artwork'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
@@ -17,6 +18,19 @@ export function QueuePanel({ onClose, embedded = false }: QueuePanelProps) {
   const removeFromQueue = usePlayerStore((state) => state.removeFromQueue)
   const reorderQueue = usePlayerStore((state) => state.reorderQueue)
   const clearQueue = usePlayerStore((state) => state.clearQueue)
+
+  useEffect(() => {
+    if (embedded || !onClose) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [embedded, onClose])
 
   return (
     <aside

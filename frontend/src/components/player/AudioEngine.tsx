@@ -5,18 +5,16 @@ import { useUiStore } from '@/stores/uiStore'
 
 /**
  * Headless HTML5 Audio engine synchronized with playerStore, Media Session API,
- * and session-based listening history tracking.
+ * sleep timer, and session-based listening history tracking.
  */
 export function AudioEngine() {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const recordedSessionRef = useRef<string | null>(null)
   const lastSeekIdRef = useRef<number>(0)
 
-  const queue = usePlayerStore((state) => state.queue)
-  const currentIndex = usePlayerStore((state) => state.currentIndex)
+  const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null)
   const currentSessionId = usePlayerStore((state) => state.currentSessionId)
   const isPlaying = usePlayerStore((state) => state.isPlaying)
-  const positionSeconds = usePlayerStore((state) => state.positionSeconds)
   const seekRequestId = usePlayerStore((state) => state.seekRequestId)
   const volume = usePlayerStore((state) => state.volume)
   const muted = usePlayerStore((state) => state.muted)
@@ -36,7 +34,17 @@ export function AudioEngine() {
   const sleepTimerEndsAt = useUiStore((state) => state.sleepTimerEndsAt)
   const setSleepTimer = useUiStore((state) => state.setSleepTimer)
 
-  const currentTrack = queue[currentIndex] ?? null
+  // Release HTML5 audio buffers on unmount to prevent memory leaks.
+  useEffect(() => {
+    const audio = audioRef.current
+    return () => {
+      if (audio) {
+        audio.pause()
+        audio.removeAttribute('src')
+        audio.load()
+      }
+    }
+  }, [])
 
   // Sync volume & mute state to the audio element.
   useEffect(() => {
@@ -48,7 +56,7 @@ export function AudioEngine() {
     audio.muted = muted
   }, [volume, muted])
 
-  // Apply explicit seek requests without creating a feedback loop with timeupdate.
+  // Apply explicit seek requests without subscribing to timeupdate ticks.
   useEffect(() => {
     const audio = audioRef.current
     if (!audio || seekRequestId === lastSeekIdRef.current) {
@@ -56,11 +64,11 @@ export function AudioEngine() {
     }
     lastSeekIdRef.current = seekRequestId
     try {
-      audio.currentTime = positionSeconds
+      audio.currentTime = usePlayerStore.getState().positionSeconds
     } catch {
       // Ignore seek calls before metadata is ready
     }
-  }, [seekRequestId, positionSeconds])
+  }, [seekRequestId])
 
   // Synchronize play/pause transitions and source changes.
   useEffect(() => {
@@ -119,29 +127,46 @@ export function AudioEngine() {
   }, [sleepTimerEndsAt, pause, setSleepTimer])
 
   // Bind OS / browser Media Session controls.
+  const trackId = currentTrack?.id
+  const trackTitle = currentTrack?.title
+  const trackArtist = currentTrack?.artistName
+  const trackAlbum = currentTrack?.albumTitle
+
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) {
       return
     }
-    if (currentTrack && typeof MediaMetadata !== 'undefined') {
+    if (trackId && trackTitle && typeof MediaMetadata !== 'undefined') {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: currentTrack.title,
-        artist: currentTrack.artistName,
-        album: currentTrack.albumTitle ?? 'ZOLO',
+        title: trackTitle,
+        artist: trackArtist ?? 'ZOLO Artist',
+        album: trackAlbum ?? 'ZOLO',
       })
     }
-    navigator.mediaSession.setActionHandler('play', () => play())
-    navigator.mediaSession.setActionHandler('pause', () => pause())
-    navigator.mediaSession.setActionHandler('previoustrack', () => previous())
-    navigator.mediaSession.setActionHandler('nexttrack', () => next(false))
+    const actions: Array<[MediaSessionAction, MediaSessionActionHandler | null]> = [
+      ['play', () => play()],
+      ['pause', () => pause()],
+      ['previoustrack', () => previous()],
+      ['nexttrack', () => next(false)],
+    ]
+    for (const [action, handler] of actions) {
+      try {
+        navigator.mediaSession.setActionHandler(action, handler)
+      } catch {
+        // Ignore unsupported mediaSession actions
+      }
+    }
 
     return () => {
-      navigator.mediaSession.setActionHandler('play', null)
-      navigator.mediaSession.setActionHandler('pause', null)
-      navigator.mediaSession.setActionHandler('previoustrack', null)
-      navigator.mediaSession.setActionHandler('nexttrack', null)
+      for (const [action] of actions) {
+        try {
+          navigator.mediaSession.setActionHandler(action, null)
+        } catch {
+          // Ignore cleanup errors
+        }
+      }
     }
-  }, [currentTrack, play, pause, previous, next])
+  }, [trackId, trackTitle, trackArtist, trackAlbum, play, pause, previous, next])
 
   return (
     <audio

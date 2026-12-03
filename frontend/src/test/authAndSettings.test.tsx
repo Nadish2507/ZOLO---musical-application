@@ -25,7 +25,7 @@ describe('Phase 5 Auth validation & Settings', () => {
     const user = userEvent.setup()
     renderAt('/login')
 
-    await user.type(screen.getByLabelText(/^email$/i), 'not-an-email')
+    await user.type(await screen.findByLabelText(/^email$/i), 'not-an-email')
     await user.type(screen.getByLabelText(/^password$/i), '123')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
@@ -43,7 +43,7 @@ describe('Phase 5 Auth validation & Settings', () => {
     const spy = vi.spyOn(authApi, 'register').mockRejectedValueOnce(new Error('Network Error'))
     renderAt('/register')
 
-    await user.type(screen.getByLabelText(/display name/i), 'Alex Rivera')
+    await user.type(await screen.findByLabelText(/display name/i), 'Alex Rivera')
     await user.type(screen.getByLabelText(/^username$/i), 'alex_r')
     await user.type(screen.getByLabelText(/^email$/i), 'alex@zolo.app')
     await user.type(screen.getByLabelText(/^password$/i), 'StrongPass123')
@@ -76,7 +76,7 @@ describe('Phase 5 Auth validation & Settings', () => {
 
     renderAt('/settings')
 
-    await user.selectOptions(screen.getByLabelText(/streaming quality/i), '160')
+    await user.selectOptions(await screen.findByLabelText(/streaming quality/i), '160')
     expect(useLibraryStore.getState().settings.streamingQuality).toBe('160')
 
     await user.selectOptions(screen.getByLabelText(/sleep timer duration/i), '30')

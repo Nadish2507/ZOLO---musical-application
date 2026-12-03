@@ -15,7 +15,7 @@ import {
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { SongRow } from '@/components/catalog/SongRow'
 import { Artwork } from '@/components/ui/Artwork'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader, Section } from '@/components/ui/PageHeader'
 import { getPlaylistPage, listSongCards } from '@/data/catalogSource'
 import { toPlayerTrack } from '@/player/mapTrack'
@@ -52,8 +52,8 @@ export function PlaylistPage() {
       <div className="page-enter rounded-2xl border border-line bg-surface p-8 text-center">
         <h1 className="font-display text-2xl font-semibold text-ink">Playlist not found</h1>
         <p className="mt-2 text-sm text-muted">No playlist matched identifier "{id}".</p>
-        <Link to="/" className="mt-5 inline-block">
-          <Button variant="ghost">Back to Home</Button>
+        <Link to="/" className={buttonClassName('ghost', 'mt-5')}>
+          Back to Home
         </Link>
       </div>
     )

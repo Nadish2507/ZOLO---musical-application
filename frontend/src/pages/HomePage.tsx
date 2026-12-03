@@ -7,7 +7,7 @@ import { GenreCard } from '@/components/catalog/GenreCard'
 import { PlaylistCard } from '@/components/catalog/PlaylistCard'
 import { SongCard } from '@/components/catalog/SongCard'
 import { Artwork } from '@/components/ui/Artwork'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { Section } from '@/components/ui/PageHeader'
 import {
   catalogueCounts,
@@ -105,11 +105,11 @@ export function HomePage() {
                 <Play className="h-4 w-4 pl-0.5" aria-hidden="true" />
                 Play Trending
               </Button>
-              <Link to="/search">
-                <Button variant="ghost">Explore Catalogue</Button>
+              <Link to="/search" className={buttonClassName('ghost')}>
+                Explore Catalogue
               </Link>
-              <Link to="/library">
-                <Button variant="quiet">Your Library</Button>
+              <Link to="/library" className={buttonClassName('quiet')}>
+                Your Library
               </Link>
             </div>
           </div>

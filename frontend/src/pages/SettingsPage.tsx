@@ -3,7 +3,7 @@ import { AlertCircle, LogOut } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { logout, updateProfile } from '@/api/auth'
 import { getErrorMessage } from '@/api/errors'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader, Section } from '@/components/ui/PageHeader'
 import { TextField } from '@/components/ui/TextField'
 import { useAuthStore } from '@/stores/authStore'
@@ -122,8 +122,8 @@ export function SettingsPage() {
                 </p>
               </div>
             </div>
-            <Link to="/login">
-              <Button variant="ghost">Sign In</Button>
+            <Link to="/login" className={buttonClassName('ghost')}>
+              Sign In
             </Link>
           </div>
         )}
@@ -146,11 +146,11 @@ export function SettingsPage() {
             </Button>
           ) : (
             <div className="flex gap-2">
-              <Link to="/login">
-                <Button variant="ghost">Log In</Button>
+              <Link to="/login" className={buttonClassName('ghost')}>
+                Log In
               </Link>
-              <Link to="/register">
-                <Button>Register</Button>
+              <Link to="/register" className={buttonClassName('primary')}>
+                Register
               </Link>
             </div>
           )}

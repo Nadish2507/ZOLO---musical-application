@@ -25,21 +25,18 @@ export function SongRow({
   showArtwork = true,
   trailing,
 }: SongRowProps) {
-  const queue = usePlayerStore((state) => state.queue)
-  const currentIndex = usePlayerStore((state) => state.currentIndex)
+  const isCurrent = usePlayerStore(
+    (state) => state.queue[state.currentIndex]?.id === song.id,
+  )
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const selectTrack = usePlayerStore((state) => state.selectTrack)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
   const addToQueue = usePlayerStore((state) => state.addToQueue)
   const playNext = usePlayerStore((state) => state.playNext)
 
-  const likedSongIds = useLibraryStore((state) => state.likedSongIds)
+  const isLiked = useLibraryStore((state) => state.likedSongIds.includes(song.id))
   const toggleLikeSong = useLibraryStore((state) => state.toggleLikeSong)
   const openAddToPlaylistModal = useUiStore((state) => state.openAddToPlaylistModal)
-
-  const currentTrack = queue[currentIndex]
-  const isCurrent = currentTrack?.id === song.id
-  const isLiked = likedSongIds.includes(song.id)
 
   const handlePlay = () => {
     if (isCurrent) {

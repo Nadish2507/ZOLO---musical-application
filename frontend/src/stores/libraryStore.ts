@@ -37,6 +37,10 @@ const DEFAULT_PERSISTED: PersistedLibrary = {
   settings: DEFAULT_SETTINGS,
 }
 
+function stringArray(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+}
+
 function readStoredLibrary(): PersistedLibrary {
   if (typeof window === 'undefined') {
     return DEFAULT_PERSISTED
@@ -47,19 +51,43 @@ function readStoredLibrary(): PersistedLibrary {
       return DEFAULT_PERSISTED
     }
     const parsed = JSON.parse(raw) as Partial<PersistedLibrary>
+    const rawQuality = parsed.settings?.streamingQuality
+    const streamingQuality =
+      rawQuality === '96' || rawQuality === '160' || rawQuality === '320'
+        ? rawQuality
+        : DEFAULT_SETTINGS.streamingQuality
+    const rawSleep = parsed.settings?.defaultSleepMinutes
+    const defaultSleepMinutes =
+      typeof rawSleep === 'number' && Number.isFinite(rawSleep) && rawSleep > 0 ? rawSleep : null
+
     return {
-      likedSongIds: Array.isArray(parsed.likedSongIds) ? parsed.likedSongIds : [],
-      followedArtistIds: Array.isArray(parsed.followedArtistIds) ? parsed.followedArtistIds : [],
-      savedAlbumIds: Array.isArray(parsed.savedAlbumIds) ? parsed.savedAlbumIds : [],
-      savedPlaylistIds: Array.isArray(parsed.savedPlaylistIds) ? parsed.savedPlaylistIds : [],
+      likedSongIds: stringArray(parsed.likedSongIds),
+      followedArtistIds: stringArray(parsed.followedArtistIds),
+      savedAlbumIds: stringArray(parsed.savedAlbumIds),
+      savedPlaylistIds: stringArray(parsed.savedPlaylistIds),
       playlists: Array.isArray(parsed.playlists)
-        ? parsed.playlists.map((item) => ({ ...item, isPublic: Boolean(item.isPublic) }))
+        ? parsed.playlists
+            .filter((item): item is UserPlaylist => Boolean(item && typeof item.id === 'string' && typeof item.name === 'string'))
+            .map((item) => ({
+              ...item,
+              songIds: stringArray(item.songIds),
+              isPublic: Boolean(item.isPublic),
+            }))
         : [],
-      history: Array.isArray(parsed.history) ? parsed.history : [],
-      searchHistory: Array.isArray(parsed.searchHistory) ? parsed.searchHistory : [],
+      history: Array.isArray(parsed.history)
+        ? parsed.history.filter(
+            (item): item is ListeningHistoryEntry =>
+              Boolean(item && typeof item.sessionId === 'string' && typeof item.songId === 'string'),
+          )
+        : [],
+      searchHistory: stringArray(parsed.searchHistory),
       settings: {
-        ...DEFAULT_SETTINGS,
-        ...(parsed.settings ?? {}),
+        streamingQuality,
+        autoplayNext:
+          typeof parsed.settings?.autoplayNext === 'boolean'
+            ? parsed.settings.autoplayNext
+            : DEFAULT_SETTINGS.autoplayNext,
+        defaultSleepMinutes,
       },
     }
   } catch {

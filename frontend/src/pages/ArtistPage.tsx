@@ -4,7 +4,7 @@ import { AlbumCard } from '@/components/catalog/AlbumCard'
 import { ArtistCard } from '@/components/catalog/ArtistCard'
 import { SongRow } from '@/components/catalog/SongRow'
 import { Artwork } from '@/components/ui/Artwork'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { Section } from '@/components/ui/PageHeader'
 import { getArtistPage } from '@/data/catalogSource'
 import { toPlayerTrack } from '@/player/mapTrack'
@@ -24,8 +24,8 @@ export function ArtistPage() {
       <div className="page-enter rounded-2xl border border-line bg-surface p-8 text-center">
         <h1 className="font-display text-2xl font-semibold text-ink">Artist not found</h1>
         <p className="mt-2 text-sm text-muted">No artist matched identifier "{id}".</p>
-        <Link to="/" className="mt-5 inline-block">
-          <Button variant="ghost">Back to Home</Button>
+        <Link to="/" className={buttonClassName('ghost', 'mt-5')}>
+          Back to Home
         </Link>
       </div>
     )

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Heart, Play, Shuffle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { SongRow } from '@/components/catalog/SongRow'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getSongCardById } from '@/data/catalogSource'
 import { toPlayerTrack } from '@/player/mapTrack'
@@ -56,8 +56,8 @@ export function LikedSongsPage() {
           <p className="mt-1 text-sm text-muted">
             Click the heart icon on any song card or in the player to add it here.
           </p>
-          <Link to="/" className="mt-5 inline-block">
-            <Button variant="ghost">Discover Music</Button>
+          <Link to="/" className={buttonClassName('ghost', 'mt-5')}>
+            Discover Music
           </Link>
         </div>
       ) : (

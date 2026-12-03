@@ -1,18 +1,36 @@
+import { lazy } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-import { AdminDashboardPage } from '@/pages/AdminDashboardPage'
-import { AlbumPage } from '@/pages/AlbumPage'
-import { ArtistPage } from '@/pages/ArtistPage'
-import { HistoryPage } from '@/pages/HistoryPage'
-import { HomePage } from '@/pages/HomePage'
-import { LibraryPage } from '@/pages/LibraryPage'
-import { LikedSongsPage } from '@/pages/LikedSongsPage'
-import { LoginPage } from '@/pages/LoginPage'
-import { NotFoundPage } from '@/pages/NotFoundPage'
-import { PlaylistPage } from '@/pages/PlaylistPage'
-import { RegisterPage } from '@/pages/RegisterPage'
-import { SearchPage } from '@/pages/SearchPage'
-import { SettingsPage } from '@/pages/SettingsPage'
+
+const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })))
+const SearchPage = lazy(() => import('@/pages/SearchPage').then((m) => ({ default: m.SearchPage })))
+const AlbumPage = lazy(() => import('@/pages/AlbumPage').then((m) => ({ default: m.AlbumPage })))
+const ArtistPage = lazy(() => import('@/pages/ArtistPage').then((m) => ({ default: m.ArtistPage })))
+const PlaylistPage = lazy(() =>
+  import('@/pages/PlaylistPage').then((m) => ({ default: m.PlaylistPage })),
+)
+const LibraryPage = lazy(() =>
+  import('@/pages/LibraryPage').then((m) => ({ default: m.LibraryPage })),
+)
+const LikedSongsPage = lazy(() =>
+  import('@/pages/LikedSongsPage').then((m) => ({ default: m.LikedSongsPage })),
+)
+const HistoryPage = lazy(() =>
+  import('@/pages/HistoryPage').then((m) => ({ default: m.HistoryPage })),
+)
+const SettingsPage = lazy(() =>
+  import('@/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
+)
+const LoginPage = lazy(() => import('@/pages/LoginPage').then((m) => ({ default: m.LoginPage })))
+const RegisterPage = lazy(() =>
+  import('@/pages/RegisterPage').then((m) => ({ default: m.RegisterPage })),
+)
+const AdminDashboardPage = lazy(() =>
+  import('@/pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage })),
+)
+const NotFoundPage = lazy(() =>
+  import('@/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })),
+)
 
 export const routes: RouteObject[] = [
   {

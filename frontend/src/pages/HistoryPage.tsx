@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Clock3, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { SongRow } from '@/components/catalog/SongRow'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { getSongCardById } from '@/data/catalogSource'
 import { toPlayerTrack } from '@/player/mapTrack'
@@ -70,8 +70,8 @@ export function HistoryPage() {
           <p className="mt-1 text-sm text-muted">
             Play any track on ZOLO to log a unique playback session here.
           </p>
-          <Link to="/" className="mt-5 inline-block">
-            <Button variant="ghost">Browse Tracks</Button>
+          <Link to="/" className={buttonClassName('ghost', 'mt-5')}>
+            Browse Tracks
           </Link>
         </div>
       ) : (
