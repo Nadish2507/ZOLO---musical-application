@@ -1,0 +1,40 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: zolo-backend
+  datasource:
+    url: ${ZOLO_DB_URL:jdbc:mysql://localhost:3306/zolo_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
+    username: ${ZOLO_DB_USERNAME:zolo_user}
+    password: ${ZOLO_DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+zolo:
+  jwt:
+    secret: ${ZOLO_JWT_SECRET:}
+    issuer: zolo-api
+    access-token-minutes: ${ZOLO_ACCESS_TOKEN_MINUTES:15}
+    refresh-token-days: ${ZOLO_REFRESH_TOKEN_DAYS:14}
+    cookie-name: zolo_refresh_token
+    cookie-secure: ${ZOLO_COOKIE_SECURE:true}
+    cookie-same-site: ${ZOLO_COOKIE_SAME_SITE:Lax}
+  cors:
+    allowed-origins: ${ZOLO_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  storage:
+    provider: ${ZOLO_STORAGE_PROVIDER:cloudinary}
+    cloud-name: ${ZOLO_STORAGE_CLOUD_NAME:}
+    signed-url-ttl-seconds: 300

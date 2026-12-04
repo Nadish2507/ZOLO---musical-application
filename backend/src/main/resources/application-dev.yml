@@ -1,0 +1,6 @@
+zolo:
+  jwt:
+    cookie-secure: false
+    cookie-same-site: Lax
+  cors:
+    allowed-origins: ${ZOLO_CORS_ALLOWED_ORIGINS:http://localhost:5173}
