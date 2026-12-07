@@ -1,0 +1,29 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: zolo-mysql
+    restart: unless-stopped
+    ports:
+      - "${ZOLO_DB_PORT:-3306}:3306"
+    environment:
+      MYSQL_DATABASE: ${ZOLO_DB_NAME:-zolo_db}
+      MYSQL_USER: ${ZOLO_DB_USERNAME:-zolo_user}
+      MYSQL_PASSWORD: ${ZOLO_DB_PASSWORD:?Set ZOLO_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${ZOLO_DB_ROOT_PASSWORD:?Set ZOLO_DB_ROOT_PASSWORD in .env}
+      TZ: UTC
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+    volumes:
+      - zolo_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  zolo_mysql_data:
+    name: zolo_mysql_data

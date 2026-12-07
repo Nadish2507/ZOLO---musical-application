@@ -1,3 +1,14 @@
+spring:
+  datasource:
+    url: ${ZOLO_DB_URL:jdbc:mysql://localhost:3307/zolo_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectionTimeZone=UTC}
+    username: ${ZOLO_DB_USERNAME:zolo_user}
+    password: ${ZOLO_DB_PASSWORD:}
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
 zolo:
   jwt:
     cookie-secure: false
