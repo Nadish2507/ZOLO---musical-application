@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { AlertCircle, Eye, EyeOff } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
-import { login } from '@/api/auth'
-import { getErrorMessage } from '@/api/errors'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { getErrorMessage, getFieldErrors } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TextField } from '@/components/ui/TextField'
@@ -10,19 +9,34 @@ import { useAuthStore } from '@/stores/authStore'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
+function resolvePostLoginPath(state: unknown): string {
+  if (!state || typeof state !== 'object' || !('from' in state)) {
+    return '/'
+  }
+  const from = (state as { from?: unknown }).from
+  if (typeof from !== 'string' || !from.startsWith('/')) {
+    return '/'
+  }
+  if (from.startsWith('/login') || from.startsWith('/register')) {
+    return '/'
+  }
+  return from
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
-  const setSession = useAuthStore((state) => state.setSession)
+  const location = useLocation()
+  const login = useAuthStore((state) => state.login)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({})
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
   const validate = () => {
-    const nextErrors: { email?: string; password?: string } = {}
+    const nextErrors: Record<string, string> = {}
     if (!EMAIL_PATTERN.test(email.trim())) {
       nextErrors.email = 'Enter a valid email address.'
     }
@@ -41,10 +55,13 @@ export function LoginPage() {
     }
     setSubmitting(true)
     try {
-      const session = await login({ email: email.trim(), password })
-      setSession(session)
-      navigate('/')
+      await login({ email: email.trim(), password })
+      navigate(resolvePostLoginPath(location.state), { replace: true })
     } catch (error) {
+      const serverFields = getFieldErrors(error)
+      if (Object.keys(serverFields).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverFields }))
+      }
       setErrorMessage(getErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -62,8 +79,8 @@ export function LoginPage() {
       <div className="mb-5 flex items-start gap-3 rounded-2xl border border-accent/35 bg-accent/10 p-4 text-xs text-ink">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent-soft" aria-hidden="true" />
         <p>
-          Authentication is wired via Axios to <code className="text-accent-soft">/api/auth/login</code>.
-          Until the Spring Boot backend is running, sign-in requests report an API error rather than simulating a session.
+          Authentication posts to <code className="text-accent-soft">/api/auth/login</code>.
+          Access tokens remain strictly in memory and rotate automatically via HttpOnly cookies.
         </p>
       </div>
 
@@ -77,7 +94,7 @@ export function LoginPage() {
           type="email"
           name="email"
           autoComplete="email"
-          placeholder="you@example.com"
+          placeholder="Your email"
           value={email}
           onChange={(event) => {
             setEmail(event.target.value)
@@ -93,7 +110,7 @@ export function LoginPage() {
           type={showPassword ? 'text' : 'password'}
           name="password"
           autoComplete="current-password"
-          placeholder="Enter your password"
+          placeholder="Your password"
           value={password}
           onChange={(event) => {
             setPassword(event.target.value)
@@ -127,7 +144,7 @@ export function LoginPage() {
         ) : null}
 
         <Button type="submit" disabled={submitting} className="mt-1 w-full">
-          {submitting ? 'Connecting to ZOLO API...' : 'Sign In'}
+          {submitting ? 'Signing in...' : 'Sign In'}
         </Button>
 
         <p className="text-center text-xs text-muted">

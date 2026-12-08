@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { AlertCircle, Eye, EyeOff } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
-import { register } from '@/api/auth'
-import { getErrorMessage } from '@/api/errors'
+import { getErrorMessage, getFieldErrors } from '@/api/errors'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { TextField } from '@/components/ui/TextField'
@@ -13,7 +12,7 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,24}$/
 
 export function RegisterPage() {
   const navigate = useNavigate()
-  const setSession = useAuthStore((state) => state.setSession)
+  const register = useAuthStore((state) => state.register)
 
   const [displayName, setDisplayName] = useState('')
   const [username, setUsername] = useState('')
@@ -21,23 +20,31 @@ export function RegisterPage() {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({})
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
+  const clearFieldError = (field: string) => {
+    if (fieldErrors[field]) {
+      setFieldErrors((prev) => ({ ...prev, [field]: undefined }))
+    }
+  }
+
   const validate = () => {
     const errors: Record<string, string> = {}
-    if (displayName.trim().length < 2) {
-      errors.displayName = 'Display name must be at least 2 characters.'
+    const trimmedName = displayName.trim()
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      errors.displayName = 'Display name must be between 2 and 100 characters.'
     }
     if (!USERNAME_PATTERN.test(username.trim())) {
       errors.username = 'Username must be 3-24 characters (letters, numbers, underscores).'
     }
-    if (!EMAIL_PATTERN.test(email.trim())) {
+    if (!EMAIL_PATTERN.test(email.trim()) || email.trim().length > 190) {
       errors.email = 'Enter a valid email address.'
     }
-    if (password.length < 8) {
-      errors.password = 'Password must be at least 8 characters.'
+    if (password.length < 8 || password.length > 100) {
+      errors.password = 'Password must be between 8 and 100 characters.'
     }
     if (confirmPassword !== password) {
       errors.confirmPassword = 'Passwords do not match.'
@@ -54,15 +61,22 @@ export function RegisterPage() {
     }
     setSubmitting(true)
     try {
-      const session = await register({
+      const result = await register({
         displayName: displayName.trim(),
         username: username.trim(),
         email: email.trim(),
         password,
       })
-      setSession(session)
-      navigate('/')
+      if (result.established) {
+        navigate('/', { replace: true })
+      } else {
+        navigate('/login', { replace: true })
+      }
     } catch (error) {
+      const serverFields = getFieldErrors(error)
+      if (Object.keys(serverFields).length > 0) {
+        setFieldErrors((prev) => ({ ...prev, ...serverFields }))
+      }
       setErrorMessage(getErrorMessage(error))
     } finally {
       setSubmitting(false)
@@ -74,14 +88,14 @@ export function RegisterPage() {
       <PageHeader
         eyebrow="Create Account"
         title="Join ZOLO"
-        description="Registration connects to the Spring Boot API. No offline mock accounts are simulated."
+        description="Registration connects to the Spring Boot API and establishes your authenticated session automatically."
       />
 
       <div className="mb-5 flex items-start gap-3 rounded-2xl border border-accent/35 bg-accent/10 p-4 text-xs text-ink">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-accent-soft" aria-hidden="true" />
         <p>
           Account creation posts to <code className="text-accent-soft">/api/auth/register</code>.
-          When the Spring Boot backend is offline, this form displays an API-unavailable message.
+          No offline mock accounts are simulated when the backend is unavailable.
         </p>
       </div>
 
@@ -93,18 +107,24 @@ export function RegisterPage() {
         <TextField
           label="Display Name"
           name="displayName"
-          placeholder="Alex Rivera"
+          placeholder="Your name"
           value={displayName}
-          onChange={(event) => setDisplayName(event.target.value)}
+          onChange={(event) => {
+            setDisplayName(event.target.value)
+            clearFieldError('displayName')
+          }}
           error={fieldErrors.displayName}
           required
         />
         <TextField
           label="Username"
           name="username"
-          placeholder="alexrivera"
+          placeholder="Your username"
           value={username}
-          onChange={(event) => setUsername(event.target.value)}
+          onChange={(event) => {
+            setUsername(event.target.value)
+            clearFieldError('username')
+          }}
           error={fieldErrors.username}
           required
         />
@@ -113,9 +133,12 @@ export function RegisterPage() {
           type="email"
           name="email"
           autoComplete="email"
-          placeholder="you@example.com"
+          placeholder="Your email"
           value={email}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value)
+            clearFieldError('email')
+          }}
           error={fieldErrors.email}
           required
         />
@@ -126,7 +149,10 @@ export function RegisterPage() {
           autoComplete="new-password"
           placeholder="Minimum 8 characters"
           value={password}
-          onChange={(event) => setPassword(event.target.value)}
+          onChange={(event) => {
+            setPassword(event.target.value)
+            clearFieldError('password')
+          }}
           error={fieldErrors.password}
           trailing={
             <button
@@ -147,13 +173,31 @@ export function RegisterPage() {
         />
         <TextField
           label="Confirm Password"
-          type={showPassword ? 'text' : 'password'}
+          type={showConfirmPassword ? 'text' : 'password'}
           name="confirmPassword"
           autoComplete="new-password"
           placeholder="Re-enter your password"
           value={confirmPassword}
-          onChange={(event) => setConfirmPassword(event.target.value)}
+          onChange={(event) => {
+            setConfirmPassword(event.target.value)
+            clearFieldError('confirmPassword')
+          }}
           error={fieldErrors.confirmPassword}
+          trailing={
+            <button
+              type="button"
+              onClick={() => setShowConfirmPassword((value) => !value)}
+              aria-label="Toggle password confirmation visibility"
+              aria-pressed={showConfirmPassword}
+              className="grid h-8 w-8 place-items-center rounded-lg text-muted hover:text-ink"
+            >
+              {showConfirmPassword ? (
+                <EyeOff className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Eye className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          }
           required
         />
 
@@ -164,7 +208,7 @@ export function RegisterPage() {
         ) : null}
 
         <Button type="submit" disabled={submitting} className="mt-1 w-full">
-          {submitting ? 'Connecting to ZOLO API...' : 'Create Account'}
+          {submitting ? 'Creating account...' : 'Create Account'}
         </Button>
 
         <p className="text-center text-xs text-muted">

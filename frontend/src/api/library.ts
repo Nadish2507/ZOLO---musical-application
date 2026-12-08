@@ -2,7 +2,7 @@ import { api } from '@/api/client'
 import type { UserPlaylist } from '@/types/library'
 
 export async function fetchUserPlaylists(): Promise<UserPlaylist[]> {
-  const { data } = await api.get<UserPlaylist[]>('/api/playlists')
+  const { data } = await api.get<UserPlaylist[]>('/playlists')
   return data
 }
 
@@ -11,7 +11,7 @@ export async function createPlaylistApi(payload: {
   description?: string
   isPublic?: boolean
 }): Promise<UserPlaylist> {
-  const { data } = await api.post<UserPlaylist>('/api/playlists', payload)
+  const { data } = await api.post<UserPlaylist>('/playlists', payload)
   return data
 }
 
@@ -20,32 +20,32 @@ export async function updatePlaylistApi(
   payload: { name: string; description?: string; isPublic?: boolean },
 ): Promise<UserPlaylist> {
   const { data } = await api.put<UserPlaylist>(
-    `/api/playlists/${encodeURIComponent(playlistId)}`,
+    `/playlists/${encodeURIComponent(playlistId)}`,
     payload,
   )
   return data
 }
 
 export async function deletePlaylistApi(playlistId: string): Promise<void> {
-  await api.delete(`/api/playlists/${encodeURIComponent(playlistId)}`)
+  await api.delete(`/playlists/${encodeURIComponent(playlistId)}`)
 }
 
 export async function likeSongApi(songId: string): Promise<void> {
-  await api.post(`/api/library/likes/${encodeURIComponent(songId)}`)
+  await api.post(`/library/likes/${encodeURIComponent(songId)}`)
 }
 
 export async function unlikeSongApi(songId: string): Promise<void> {
-  await api.delete(`/api/library/likes/${encodeURIComponent(songId)}`)
+  await api.delete(`/library/likes/${encodeURIComponent(songId)}`)
 }
 
 export async function followArtistApi(artistId: string): Promise<void> {
-  await api.post(`/api/library/follows/${encodeURIComponent(artistId)}`)
+  await api.post(`/library/follows/${encodeURIComponent(artistId)}`)
 }
 
 export async function unfollowArtistApi(artistId: string): Promise<void> {
-  await api.delete(`/api/library/follows/${encodeURIComponent(artistId)}`)
+  await api.delete(`/library/follows/${encodeURIComponent(artistId)}`)
 }
 
 export async function recordHistoryApi(songId: string, sessionId: string): Promise<void> {
-  await api.post('/api/history', { songId, sessionId })
+  await api.post('/history', { songId, sessionId })
 }

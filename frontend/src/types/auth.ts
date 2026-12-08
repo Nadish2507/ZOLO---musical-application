@@ -3,7 +3,7 @@ export interface AuthUser {
   email: string
   username: string
   displayName: string
-  bio?: string
+  bio?: string | null
   roles: string[]
 }
 
@@ -27,4 +27,18 @@ export interface AuthResponse {
 export interface ProfileUpdate {
   displayName: string
   bio: string
+}
+
+export interface PasswordChangeRequest {
+  currentPassword: string
+  newPassword: string
+}
+
+export interface ApiErrorResponse {
+  timestamp?: string
+  status?: number
+  error?: string
+  message?: string
+  path?: string
+  fieldErrors?: Record<string, string>
 }

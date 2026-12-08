@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, LogOut, Menu, Search, UserRound, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { logout } from '@/api/auth'
 import { Logo } from '@/components/brand/Logo'
 import { useAuthStore } from '@/stores/authStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -11,7 +10,7 @@ export function TopBar() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const user = useAuthStore((state) => state.user)
-  const clearSession = useAuthStore((state) => state.clearSession)
+  const logout = useAuthStore((state) => state.logout)
   const toggleMobileNav = useUiStore((state) => state.toggleMobileNav)
 
   const urlQuery = location.pathname === '/search' ? (searchParams.get('q') ?? '') : ''
@@ -119,13 +118,8 @@ export function TopBar() {
               type="button"
               aria-label="Log out"
               onClick={async () => {
-                try {
-                  await logout()
-                } catch {
-                  // Always clear in-memory session
-                } finally {
-                  clearSession()
-                }
+                await logout()
+                navigate('/login', { replace: true })
               }}
               className="grid h-10 w-10 place-items-center rounded-full border border-line bg-surface text-muted transition hover:text-ink"
             >

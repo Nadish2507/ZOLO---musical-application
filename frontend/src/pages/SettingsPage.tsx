@@ -1,8 +1,7 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { AlertCircle, LogOut } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import { logout, updateProfile } from '@/api/auth'
-import { getErrorMessage } from '@/api/errors'
+import { Link, useNavigate } from 'react-router-dom'
+import { getErrorMessage, getFieldErrors } from '@/api/errors'
 import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader, Section } from '@/components/ui/PageHeader'
 import { TextField } from '@/components/ui/TextField'
@@ -12,9 +11,13 @@ import { useUiStore } from '@/stores/uiStore'
 import type { AudioQuality } from '@/types/library'
 
 export function SettingsPage() {
+  const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
-  const setUser = useAuthStore((state) => state.setUser)
-  const clearSession = useAuthStore((state) => state.clearSession)
+  const accessToken = useAuthStore((state) => state.accessToken)
+  const fetchCurrentUser = useAuthStore((state) => state.fetchCurrentUser)
+  const updateProfile = useAuthStore((state) => state.updateProfile)
+  const changePassword = useAuthStore((state) => state.changePassword)
+  const logout = useAuthStore((state) => state.logout)
 
   const settings = useLibraryStore((state) => state.settings)
   const updateSettings = useLibraryStore((state) => state.updateSettings)
@@ -26,42 +29,123 @@ export function SettingsPage() {
   const [displayName, setDisplayName] = useState(user?.displayName ?? '')
   const [bio, setBio] = useState(user?.bio ?? '')
   const [savingProfile, setSavingProfile] = useState(false)
+  const [profileFieldErrors, setProfileFieldErrors] = useState<Record<string, string | undefined>>({})
   const [profileMessage, setProfileMessage] = useState<string | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
+
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [savingPassword, setSavingPassword] = useState(false)
+  const [passwordFieldErrors, setPasswordFieldErrors] = useState<Record<string, string | undefined>>({})
+  const [passwordMessage, setPasswordMessage] = useState<string | null>(null)
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setDisplayName(user?.displayName ?? '')
+    setBio(user?.bio ?? '')
+  }, [user?.id, user?.displayName, user?.bio])
+
+  useEffect(() => {
+    if (!accessToken) {
+      return
+    }
+    let active = true
+    void fetchCurrentUser().catch(() => {
+      if (!active) {
+        return
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [accessToken, fetchCurrentUser])
 
   const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault()
     setProfileError(null)
     setProfileMessage(null)
+    setProfileFieldErrors({})
 
-    if (displayName.trim().length < 2) {
-      setProfileError('Display name must be at least 2 characters.')
+    const trimmedName = displayName.trim()
+    const trimmedBio = bio.trim()
+    if (trimmedName.length < 2 || trimmedName.length > 100) {
+      const msg = 'Display name must be between 2 and 100 characters.'
+      setProfileFieldErrors({ displayName: msg })
+      setProfileError(msg)
+      return
+    }
+    if (trimmedBio.length > 500) {
+      const msg = 'Bio must be at most 500 characters.'
+      setProfileFieldErrors({ bio: msg })
+      setProfileError(msg)
       return
     }
 
     setSavingProfile(true)
     try {
-      const updated = await updateProfile({
-        displayName: displayName.trim(),
-        bio: bio.trim(),
+      await updateProfile({
+        displayName: trimmedName,
+        bio: trimmedBio,
       })
-      setUser(updated)
       setProfileMessage('Profile updated.')
     } catch (error) {
+      const fields = getFieldErrors(error)
+      if (Object.keys(fields).length > 0) {
+        setProfileFieldErrors(fields)
+      }
       setProfileError(getErrorMessage(error))
     } finally {
       setSavingProfile(false)
     }
   }
 
-  const handleLogout = async () => {
-    try {
-      await logout()
-    } catch {
-      // Clear local in-memory session even if backend is offline
-    } finally {
-      clearSession()
+  const handleChangePassword = async (event: FormEvent) => {
+    event.preventDefault()
+    setPasswordError(null)
+    setPasswordMessage(null)
+    setPasswordFieldErrors({})
+
+    const errors: Record<string, string> = {}
+    if (currentPassword.trim().length === 0) {
+      errors.currentPassword = 'Current password is required.'
     }
+    if (newPassword.length < 8 || newPassword.length > 100) {
+      errors.newPassword = 'New password must be between 8 and 100 characters.'
+    }
+    if (confirmNewPassword !== newPassword) {
+      errors.confirmNewPassword = 'Passwords do not match.'
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setPasswordFieldErrors(errors)
+      return
+    }
+
+    setSavingPassword(true)
+    try {
+      await changePassword({
+        currentPassword,
+        newPassword,
+      })
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setPasswordMessage('Password updated successfully.')
+    } catch (error) {
+      const fields = getFieldErrors(error)
+      if (Object.keys(fields).length > 0) {
+        setPasswordFieldErrors(fields)
+      }
+      setPasswordError(getErrorMessage(error))
+    } finally {
+      setSavingPassword(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    await logout()
+    navigate('/login', { replace: true })
   }
 
   return (
@@ -75,6 +159,7 @@ export function SettingsPage() {
       <Section title="Profile Settings">
         {user ? (
           <form
+            noValidate
             onSubmit={handleSaveProfile}
             className="grid gap-4 rounded-2xl border border-line bg-surface p-5"
           >
@@ -82,7 +167,13 @@ export function SettingsPage() {
               label="Display Name"
               name="displayName"
               value={displayName}
-              onChange={(event) => setDisplayName(event.target.value)}
+              onChange={(event) => {
+                setDisplayName(event.target.value)
+                if (profileFieldErrors.displayName) {
+                  setProfileFieldErrors((prev) => ({ ...prev, displayName: undefined }))
+                }
+              }}
+              error={profileFieldErrors.displayName}
             />
             <div className="grid gap-2">
               <label htmlFor="profile-bio" className="text-sm text-ink">
@@ -96,6 +187,11 @@ export function SettingsPage() {
                 placeholder="Tell listeners what you're listening to..."
                 className="w-full rounded-xl border border-line bg-canvas p-3 text-sm text-ink outline-none placeholder:text-muted focus:border-accent"
               />
+              {profileFieldErrors.bio ? (
+                <span role="alert" className="text-xs text-danger">
+                  {profileFieldErrors.bio}
+                </span>
+              ) : null}
             </div>
 
             {profileError ? (
@@ -103,7 +199,11 @@ export function SettingsPage() {
                 {profileError}
               </p>
             ) : null}
-            {profileMessage ? <p className="text-xs text-accent-soft">{profileMessage}</p> : null}
+            {profileMessage ? (
+              <p role="status" className="text-xs text-accent-soft">
+                {profileMessage}
+              </p>
+            ) : null}
 
             <div>
               <Button type="submit" disabled={savingProfile}>
@@ -128,6 +228,77 @@ export function SettingsPage() {
           </div>
         )}
       </Section>
+
+      {user ? (
+        <Section title="Change Password">
+          <form
+            noValidate
+            onSubmit={handleChangePassword}
+            className="grid gap-4 rounded-2xl border border-line bg-surface p-5"
+          >
+            <TextField
+              label="Current Password"
+              type="password"
+              name="currentPassword"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => {
+                setCurrentPassword(event.target.value)
+                if (passwordFieldErrors.currentPassword) {
+                  setPasswordFieldErrors((prev) => ({ ...prev, currentPassword: undefined }))
+                }
+              }}
+              error={passwordFieldErrors.currentPassword}
+            />
+            <TextField
+              label="New Password"
+              type="password"
+              name="newPassword"
+              autoComplete="new-password"
+              placeholder="Minimum 8 characters"
+              value={newPassword}
+              onChange={(event) => {
+                setNewPassword(event.target.value)
+                if (passwordFieldErrors.newPassword) {
+                  setPasswordFieldErrors((prev) => ({ ...prev, newPassword: undefined }))
+                }
+              }}
+              error={passwordFieldErrors.newPassword}
+            />
+            <TextField
+              label="Confirm New Password"
+              type="password"
+              name="confirmNewPassword"
+              autoComplete="new-password"
+              value={confirmNewPassword}
+              onChange={(event) => {
+                setConfirmNewPassword(event.target.value)
+                if (passwordFieldErrors.confirmNewPassword) {
+                  setPasswordFieldErrors((prev) => ({ ...prev, confirmNewPassword: undefined }))
+                }
+              }}
+              error={passwordFieldErrors.confirmNewPassword}
+            />
+
+            {passwordError ? (
+              <p role="alert" className="text-xs text-danger">
+                {passwordError}
+              </p>
+            ) : null}
+            {passwordMessage ? (
+              <p role="status" className="text-xs text-accent-soft">
+                {passwordMessage}
+              </p>
+            ) : null}
+
+            <div>
+              <Button type="submit" disabled={savingPassword}>
+                {savingPassword ? 'Updating...' : 'Update Password'}
+              </Button>
+            </div>
+          </form>
+        </Section>
+      ) : null}
 
       <Section title="Account & Session">
         <div className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-surface p-5 sm:flex-row sm:items-center">

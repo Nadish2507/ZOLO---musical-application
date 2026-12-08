@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import {
   AlertCircle,
   BarChart3,
@@ -26,6 +26,7 @@ import {
   fetchAdminUsers,
   updateAdminSongPublish,
   uploadAdminMedia,
+  verifyAdminHealth,
   type AdminStatsResponse,
 } from '@/api/admin'
 import { getErrorMessage } from '@/api/errors'
@@ -42,7 +43,7 @@ import {
 } from '@/data/catalogSource'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/format'
-import { useAuthStore } from '@/stores/authStore'
+import { hasAdminRole, useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import type { AuthUser } from '@/types/auth'
 import type { AlbumType, CreditRole } from '@/types/catalog'
@@ -64,7 +65,30 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 export function AdminDashboardPage() {
   const user = useAuthStore((state) => state.user)
   const history = useLibraryStore((state) => state.history)
-  const isAdmin = Boolean(user?.roles.includes('ROLE_ADMIN') || user?.roles.includes('ADMIN'))
+  const isAdmin = hasAdminRole(user)
+  const [adminHealthStatus, setAdminHealthStatus] = useState<'idle' | 'verified' | 'denied'>('idle')
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminHealthStatus('idle')
+      return
+    }
+    let active = true
+    void verifyAdminHealth()
+      .then(() => {
+        if (active) {
+          setAdminHealthStatus('verified')
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setAdminHealthStatus('denied')
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [isAdmin])
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview')
   const [apiFeedback, setApiFeedback] = useState<{ kind: 'error' | 'success'; text: string } | null>(
@@ -301,12 +325,18 @@ export function AdminDashboardPage() {
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-accent-soft" aria-hidden="true" />
           <div>
             <p className="text-sm font-medium text-ink">
-              {isAdmin ? 'Administrator session verified' : 'Administrator authentication required'}
+              {isAdmin
+                ? adminHealthStatus === 'verified'
+                  ? 'Administrator session verified by backend'
+                  : 'Administrator role active'
+                : 'Administrator authentication required'}
             </p>
             <p className="mt-0.5 text-xs text-muted">
-              {user
-                ? 'Your current session does not hold ROLE_ADMIN; backend admin requests require admin authorization.'
-                : 'Mutations below send real Axios requests to Spring Boot and display API errors until the backend is running.'}
+              {isAdmin
+                ? `Signed in as @${user?.username} (${adminHealthStatus === 'denied' ? 'backend authorization check failed' : 'Spring Boot /api/admin/** authorizes via ROLE_ADMIN'}).`
+                : user
+                  ? `Signed in as @${user.username}, which lacks ROLE_ADMIN; Spring Boot /api/admin/** returns HTTP 403 Forbidden.`
+                  : 'Mutations below send real Axios requests to Spring Boot and enforce ROLE_ADMIN authorization on the server.'}
             </p>
           </div>
         </div>

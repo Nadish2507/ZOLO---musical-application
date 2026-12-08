@@ -10,42 +10,42 @@ export interface CatalogSearchResponse {
 }
 
 export async function fetchSongs(page = 0, size = 20): Promise<Song[]> {
-  const { data } = await api.get<Song[]>('/api/songs', { params: { page, size } })
+  const { data } = await api.get<Song[]>('/songs', { params: { page, size } })
   return data
 }
 
 export async function fetchTrendingSongs(): Promise<Song[]> {
-  const { data } = await api.get<Song[]>('/api/songs/trending')
+  const { data } = await api.get<Song[]>('/songs/trending')
   return data
 }
 
 export async function fetchAlbums(): Promise<Album[]> {
-  const { data } = await api.get<Album[]>('/api/albums')
+  const { data } = await api.get<Album[]>('/albums')
   return data
 }
 
 export async function fetchAlbumById(id: string): Promise<Album> {
-  const { data } = await api.get<Album>(`/api/albums/${encodeURIComponent(id)}`)
+  const { data } = await api.get<Album>(`/albums/${encodeURIComponent(id)}`)
   return data
 }
 
 export async function fetchArtists(): Promise<Artist[]> {
-  const { data } = await api.get<Artist[]>('/api/artists')
+  const { data } = await api.get<Artist[]>('/artists')
   return data
 }
 
 export async function fetchArtistById(id: string): Promise<Artist> {
-  const { data } = await api.get<Artist>(`/api/artists/${encodeURIComponent(id)}`)
+  const { data } = await api.get<Artist>(`/artists/${encodeURIComponent(id)}`)
   return data
 }
 
 export async function fetchGenres(): Promise<Genre[]> {
-  const { data } = await api.get<Genre[]>('/api/genres')
+  const { data } = await api.get<Genre[]>('/genres')
   return data
 }
 
 export async function searchCatalogApi(query: string): Promise<CatalogSearchResponse> {
-  const { data } = await api.get<CatalogSearchResponse>('/api/search', {
+  const { data } = await api.get<CatalogSearchResponse>('/search', {
     params: { q: query },
   })
   return data
@@ -53,7 +53,7 @@ export async function searchCatalogApi(query: string): Promise<CatalogSearchResp
 
 export async function requestSignedStreamUrl(songId: string, sessionId: string): Promise<{ url: string }> {
   const { data } = await api.post<{ url: string }>(
-    `/api/playback/songs/${encodeURIComponent(songId)}/stream`,
+    `/playback/songs/${encodeURIComponent(songId)}/stream`,
     { sessionId },
   )
   return data

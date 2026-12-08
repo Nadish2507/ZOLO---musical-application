@@ -1,13 +1,17 @@
 import { useEffect } from 'react'
-import { ListMusic, X } from 'lucide-react'
-import { Link, NavLink } from 'react-router-dom'
+import { ListMusic, LogOut, X } from 'lucide-react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
 import { ADMIN_NAV_ITEM, MOBILE_BAR_ITEMS, PRIMARY_NAV_ITEMS } from '@/components/layout/navLinks'
 import { cn } from '@/lib/cn'
+import { useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { useUiStore } from '@/stores/uiStore'
 
 export function MobileNav() {
+  const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const logout = useAuthStore((state) => state.logout)
   const mobileNavOpen = useUiStore((state) => state.mobileNavOpen)
   const setMobileNavOpen = useUiStore((state) => state.setMobileNavOpen)
   const playlists = useLibraryStore((state) => state.playlists)
@@ -118,21 +122,49 @@ export function MobileNav() {
               <div className="flex-1" />
             )}
 
-            <div className="grid grid-cols-2 gap-2 border-t border-line pt-4">
-              <Link
-                to="/login"
-                onClick={closeDrawer}
-                className="flex h-10 items-center justify-center rounded-full border border-line text-xs font-medium text-ink"
-              >
-                Log in
-              </Link>
-              <Link
-                to="/register"
-                onClick={closeDrawer}
-                className="flex h-10 items-center justify-center rounded-full bg-accent text-xs font-medium text-white"
-              >
-                Register
-              </Link>
+            <div className="border-t border-line pt-4">
+              {user ? (
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    to="/settings"
+                    onClick={closeDrawer}
+                    className="min-w-0 flex-1 text-xs"
+                  >
+                    <p className="truncate font-medium text-ink">{user.displayName}</p>
+                    <p className="truncate text-muted">@{user.username}</p>
+                  </Link>
+                  <button
+                    type="button"
+                    aria-label="Log out"
+                    onClick={async () => {
+                      closeDrawer()
+                      await logout()
+                      navigate('/login', { replace: true })
+                    }}
+                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-xs font-medium text-ink hover:border-accent/50"
+                  >
+                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    Log out
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <Link
+                    to="/login"
+                    onClick={closeDrawer}
+                    className="flex h-10 items-center justify-center rounded-full border border-line text-xs font-medium text-ink"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    to="/register"
+                    onClick={closeDrawer}
+                    className="flex h-10 items-center justify-center rounded-full bg-accent text-xs font-medium text-white"
+                  >
+                    Register
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { lazy } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
+import { GuestOnlyRoute } from '@/components/auth/RouteGuards'
 import { AppShell } from '@/components/layout/AppShell'
 
 const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })))
@@ -46,8 +47,22 @@ export const routes: RouteObject[] = [
       { path: 'liked', element: <LikedSongsPage /> },
       { path: 'history', element: <HistoryPage /> },
       { path: 'settings', element: <SettingsPage /> },
-      { path: 'login', element: <LoginPage /> },
-      { path: 'register', element: <RegisterPage /> },
+      {
+        path: 'login',
+        element: (
+          <GuestOnlyRoute>
+            <LoginPage />
+          </GuestOnlyRoute>
+        ),
+      },
+      {
+        path: 'register',
+        element: (
+          <GuestOnlyRoute>
+            <RegisterPage />
+          </GuestOnlyRoute>
+        ),
+      },
       { path: 'admin', element: <AdminDashboardPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],

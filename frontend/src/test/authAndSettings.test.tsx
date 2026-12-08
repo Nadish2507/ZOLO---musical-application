@@ -25,34 +25,69 @@ describe('Phase 5 Auth validation & Settings', () => {
     const user = userEvent.setup()
     renderAt('/login')
 
-    await user.type(await screen.findByLabelText(/^email$/i), 'not-an-email')
-    await user.type(screen.getByLabelText(/^password$/i), '123')
+    const emailInput = (await screen.findByLabelText(/^email$/i)) as HTMLInputElement
+    expect(emailInput.placeholder).toBe('Your email')
+    expect(emailInput.value).toBe('')
+    const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement
+    expect(passwordInput.placeholder).toBe('Your password')
+    expect(passwordInput.value).toBe('')
+    expect(passwordInput.type).toBe('password')
+
+    await user.type(emailInput, 'not-an-email')
+    await user.type(passwordInput, '123')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
     expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument()
     expect(screen.getByText(/at least 6 characters/i)).toBeInTheDocument()
 
-    const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement
-    expect(passwordInput.type).toBe('password')
     await user.click(screen.getByRole('button', { name: /toggle password visibility/i }))
     expect(passwordInput.type).toBe('text')
+    await user.click(screen.getByRole('button', { name: /toggle password visibility/i }))
+    expect(passwordInput.type).toBe('password')
   })
 
-  it('validates RegisterPage fields and shows API error when backend is unreachable', async () => {
+  it('validates RegisterPage fields, placeholders, and independent password visibility toggles', async () => {
     const user = userEvent.setup({ delay: null })
     const spy = vi.spyOn(authApi, 'register').mockRejectedValueOnce(new Error('Network Error'))
     renderAt('/register')
 
-    await user.type(await screen.findByLabelText(/display name/i), 'Alex Rivera')
-    await user.type(screen.getByLabelText(/^username$/i), 'alex_r')
-    await user.type(screen.getByLabelText(/^email$/i), 'alex@zolo.app')
-    await user.type(screen.getByLabelText(/^password$/i), 'StrongPass123')
-    await user.type(screen.getByLabelText(/confirm password/i), 'Mismatch123')
+    const displayNameInput = (await screen.findByLabelText(/display name/i)) as HTMLInputElement
+    const usernameInput = screen.getByLabelText(/^username$/i) as HTMLInputElement
+    const emailInput = screen.getByLabelText(/^email$/i) as HTMLInputElement
+    const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement
+    const confirmPasswordInput = screen.getByLabelText(/confirm password/i) as HTMLInputElement
+
+    expect(displayNameInput.placeholder).toBe('Your name')
+    expect(usernameInput.placeholder).toBe('Your username')
+    expect(emailInput.placeholder).toBe('Your email')
+    expect(displayNameInput.value).toBe('')
+    expect(usernameInput.value).toBe('')
+    expect(emailInput.value).toBe('')
+    expect(passwordInput.type).toBe('password')
+    expect(confirmPasswordInput.type).toBe('password')
+
+    // Revealing Password must keep Confirm Password hidden
+    await user.click(screen.getByRole('button', { name: /^toggle password visibility$/i }))
+    expect(passwordInput.type).toBe('text')
+    expect(confirmPasswordInput.type).toBe('password')
+
+    // Hiding Password again and revealing Confirm Password independently
+    await user.click(screen.getByRole('button', { name: /^toggle password visibility$/i }))
+    expect(passwordInput.type).toBe('password')
+    await user.click(screen.getByRole('button', { name: /^toggle password confirmation visibility$/i }))
+    expect(confirmPasswordInput.type).toBe('text')
+    expect(passwordInput.type).toBe('password')
+
+    await user.type(displayNameInput, 'Alex Rivera')
+    await user.type(usernameInput, 'alex_r')
+    await user.type(emailInput, 'alex@zolo.app')
+    await user.type(passwordInput, 'StrongPass123')
+    await user.type(confirmPasswordInput, 'Mismatch123')
     await user.click(screen.getByRole('button', { name: /create account/i }))
     expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument()
 
-    await user.clear(screen.getByLabelText(/confirm password/i))
-    await user.type(screen.getByLabelText(/confirm password/i), 'StrongPass123')
+    await user.clear(confirmPasswordInput)
+    await user.type(confirmPasswordInput, 'StrongPass123')
     await user.click(screen.getByRole('button', { name: /create account/i }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/something went wrong/i)
