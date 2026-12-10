@@ -1,4 +1,9 @@
 import { create } from 'zustand'
+import { getErrorMessage } from '@/api/errors'
+import * as libraryApi from '@/api/library'
+import { useAuthStore } from '@/stores/authStore'
+import { useUiStore } from '@/stores/uiStore'
+import type { SongCard } from '@/types/catalog'
 import type {
   ListeningHistoryEntry,
   UserPlaylist,
@@ -10,11 +15,9 @@ const MAX_HISTORY_ENTRIES = 50
 const MAX_SEARCH_HISTORY = 10
 
 interface PersistedLibrary {
-  likedSongIds: string[]
   followedArtistIds: string[]
   savedAlbumIds: string[]
   savedPlaylistIds: string[]
-  playlists: UserPlaylist[]
   history: ListeningHistoryEntry[]
   searchHistory: string[]
   settings: UserSettings
@@ -27,11 +30,9 @@ const DEFAULT_SETTINGS: UserSettings = {
 }
 
 const DEFAULT_PERSISTED: PersistedLibrary = {
-  likedSongIds: [],
   followedArtistIds: [],
   savedAlbumIds: [],
   savedPlaylistIds: [],
-  playlists: [],
   history: [],
   searchHistory: [],
   settings: DEFAULT_SETTINGS,
@@ -61,19 +62,9 @@ function readStoredLibrary(): PersistedLibrary {
       typeof rawSleep === 'number' && Number.isFinite(rawSleep) && rawSleep > 0 ? rawSleep : null
 
     return {
-      likedSongIds: stringArray(parsed.likedSongIds),
       followedArtistIds: stringArray(parsed.followedArtistIds),
       savedAlbumIds: stringArray(parsed.savedAlbumIds),
       savedPlaylistIds: stringArray(parsed.savedPlaylistIds),
-      playlists: Array.isArray(parsed.playlists)
-        ? parsed.playlists
-            .filter((item): item is UserPlaylist => Boolean(item && typeof item.id === 'string' && typeof item.name === 'string'))
-            .map((item) => ({
-              ...item,
-              songIds: stringArray(item.songIds),
-              isPublic: Boolean(item.isPublic),
-            }))
-        : [],
       history: Array.isArray(parsed.history)
         ? parsed.history.filter(
             (item): item is ListeningHistoryEntry =>
@@ -114,22 +105,44 @@ function createId(prefix: string): string {
 }
 
 interface LibraryState extends PersistedLibrary {
-  toggleLikeSong: (songId: string) => void
+  likedSongIds: string[]
+  likedSongs: SongCard[]
+  likesLoading: boolean
+  likesLoaded: boolean
+  likesError: string | null
+  playlists: UserPlaylist[]
+  playlistsLoading: boolean
+  playlistsLoaded: boolean
+  playlistsError: string | null
+
+  hydrateUserLibrary: () => Promise<void>
+  clearUserLibrary: () => void
+  loadLikedSongs: () => Promise<SongCard[]>
+  loadUserPlaylists: () => Promise<UserPlaylist[]>
+  toggleLikeSong: (songId: string, song?: SongCard) => Promise<boolean>
+
   toggleFollowArtist: (artistId: string) => void
   toggleSaveAlbum: (albumId: string) => void
   toggleSavePlaylist: (playlistId: string) => void
-  createPlaylist: (name: string, description?: string, isPublic?: boolean) => UserPlaylist
+
+  upsertPlaylist: (playlist: UserPlaylist) => void
+  createPlaylist: (name: string, description?: string, isPublic?: boolean) => Promise<UserPlaylist>
   renamePlaylist: (
     playlistId: string,
     name: string,
     description?: string,
     isPublic?: boolean,
-  ) => void
-  togglePlaylistVisibility: (playlistId: string) => void
-  deletePlaylist: (playlistId: string) => void
-  addSongToPlaylist: (playlistId: string, songId: string) => void
-  removeSongFromPlaylist: (playlistId: string, songId: string) => void
-  reorderPlaylistSong: (playlistId: string, fromIndex: number, toIndex: number) => void
+  ) => Promise<UserPlaylist>
+  togglePlaylistVisibility: (playlistId: string) => Promise<UserPlaylist>
+  deletePlaylist: (playlistId: string) => Promise<void>
+  addSongToPlaylist: (playlistId: string, songId: string) => Promise<UserPlaylist>
+  removeSongFromPlaylist: (playlistId: string, songId: string) => Promise<UserPlaylist>
+  reorderPlaylistSong: (
+    playlistId: string,
+    fromIndex: number,
+    toIndex: number,
+  ) => Promise<UserPlaylist>
+
   recordHistory: (songId: string, sessionId?: string) => ListeningHistoryEntry
   clearHistory: () => void
   addSearchHistory: (query: string) => void
@@ -141,32 +154,177 @@ interface LibraryState extends PersistedLibrary {
 
 function persistFromState(state: LibraryState): void {
   writeStoredLibrary({
-    likedSongIds: state.likedSongIds,
     followedArtistIds: state.followedArtistIds,
     savedAlbumIds: state.savedAlbumIds,
     savedPlaylistIds: state.savedPlaylistIds,
-    playlists: state.playlists,
     history: state.history,
     searchHistory: state.searchHistory,
     settings: state.settings,
   })
 }
 
+function requireAuthenticatedLibraryUser(actionLabel: string): void {
+  if (!useAuthStore.getState().isAuthenticated) {
+    useUiStore.getState().showLibraryNotice({
+      type: 'info',
+      message: `Sign in to ${actionLabel} in your ZOLO library.`,
+      actionTo: '/login',
+      actionLabel: 'Sign in',
+    })
+    throw new Error('Authentication is required.')
+  }
+}
+
 const initial = readStoredLibrary()
 
-/** Manages local library state, playlists, listening history, search history, and preferences. */
+/** Manages backend-synced user likes & playlists plus local history, search history, and settings. */
 export const useLibraryStore = create<LibraryState>((set, get) => ({
   ...initial,
+  likedSongIds: [],
+  likedSongs: [],
+  likesLoading: false,
+  likesLoaded: false,
+  likesError: null,
+  playlists: [],
+  playlistsLoading: false,
+  playlistsLoaded: false,
+  playlistsError: null,
 
-  toggleLikeSong: (songId) => {
-    set((state) => {
-      const exists = state.likedSongIds.includes(songId)
-      const likedSongIds = exists
-        ? state.likedSongIds.filter((id) => id !== songId)
-        : [songId, ...state.likedSongIds]
-      persistFromState({ ...state, likedSongIds })
-      return { likedSongIds }
+  hydrateUserLibrary: async () => {
+    if (!useAuthStore.getState().isAuthenticated) {
+      get().clearUserLibrary()
+      return
+    }
+    await Promise.allSettled([get().loadLikedSongs(), get().loadUserPlaylists()])
+  },
+
+  clearUserLibrary: () =>
+    set({
+      likedSongIds: [],
+      likedSongs: [],
+      likesLoading: false,
+      likesLoaded: false,
+      likesError: null,
+      playlists: [],
+      playlistsLoading: false,
+      playlistsLoaded: false,
+      playlistsError: null,
+    }),
+
+  loadLikedSongs: async () => {
+    if (!useAuthStore.getState().isAuthenticated) {
+      set({
+        likedSongIds: [],
+        likedSongs: [],
+        likesLoading: false,
+        likesLoaded: false,
+        likesError: null,
+      })
+      return []
+    }
+    set({ likesLoading: true, likesError: null })
+    try {
+      const songs = await libraryApi.fetchLikedSongsApi()
+      set({
+        likedSongs: songs,
+        likedSongIds: songs.map((song) => song.id),
+        likesLoading: false,
+        likesLoaded: true,
+        likesError: null,
+      })
+      return songs
+    } catch (error) {
+      set({
+        likesLoading: false,
+        likesError: getErrorMessage(error),
+      })
+      return []
+    }
+  },
+
+  loadUserPlaylists: async () => {
+    if (!useAuthStore.getState().isAuthenticated) {
+      set({
+        playlists: [],
+        playlistsLoading: false,
+        playlistsLoaded: false,
+        playlistsError: null,
+      })
+      return []
+    }
+    set({ playlistsLoading: true, playlistsError: null })
+    try {
+      const playlists = await libraryApi.fetchUserPlaylists()
+      set({
+        playlists,
+        playlistsLoading: false,
+        playlistsLoaded: true,
+        playlistsError: null,
+      })
+      return playlists
+    } catch (error) {
+      set({
+        playlistsLoading: false,
+        playlistsError: getErrorMessage(error),
+      })
+      return []
+    }
+  },
+
+  toggleLikeSong: async (songId, song) => {
+    if (!useAuthStore.getState().isAuthenticated) {
+      useUiStore.getState().showLibraryNotice({
+        type: 'info',
+        message: 'Sign in to save favorites to your ZOLO library.',
+        actionTo: '/login',
+        actionLabel: 'Sign in',
+      })
+      return false
+    }
+
+    const prevIds = get().likedSongIds
+    const prevSongs = get().likedSongs
+    const wasLiked = prevIds.includes(songId)
+
+    const nextIds = wasLiked
+      ? prevIds.filter((id) => id !== songId)
+      : [songId, ...prevIds]
+
+    const nextSongs = wasLiked
+      ? prevSongs.filter((item) => item.id !== songId)
+      : song
+        ? [song, ...prevSongs.filter((item) => item.id !== songId)]
+        : prevSongs
+
+    set({
+      likedSongIds: nextIds,
+      likedSongs: nextSongs,
+      likesError: null,
     })
+
+    try {
+      if (wasLiked) {
+        await libraryApi.unlikeSongApi(songId)
+      } else {
+        await libraryApi.likeSongApi(songId)
+        if (!song) {
+          void get().loadLikedSongs()
+        }
+      }
+      return true
+    } catch (error) {
+      const message = getErrorMessage(error)
+      set({
+        likedSongIds: prevIds,
+        likedSongs: prevSongs,
+        likesError: message,
+      })
+      useUiStore.getState().showLibraryNotice({
+        type: 'error',
+        message,
+      })
+      return false
+    }
   },
 
   toggleFollowArtist: (artistId) => {
@@ -202,133 +360,85 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     })
   },
 
-  createPlaylist: (name, description = '', isPublic = false) => {
-    const trimmed = name.trim() || 'Untitled Playlist'
-    const now = new Date().toISOString()
-    const playlist: UserPlaylist = {
-      id: createId('pl'),
-      name: trimmed,
+  upsertPlaylist: (playlist) => {
+    set((state) => {
+      const exists = state.playlists.some((item) => item.id === playlist.id)
+      const playlists = exists
+        ? state.playlists.map((item) => (item.id === playlist.id ? playlist : item))
+        : [playlist, ...state.playlists]
+      return { playlists }
+    })
+  },
+
+  createPlaylist: async (name, description = '', isPublic = false) => {
+    requireAuthenticatedLibraryUser('create playlists')
+    const created = await libraryApi.createPlaylistApi({
+      name: name.trim(),
       description: description.trim(),
       isPublic,
-      songIds: [],
-      createdAt: now,
-      updatedAt: now,
+    })
+    set((state) => ({
+      playlists: [created, ...state.playlists.filter((p) => p.id !== created.id)],
+      playlistsLoaded: true,
+      playlistsError: null,
+    }))
+    return created
+  },
+
+  renamePlaylist: async (playlistId, name, description, isPublic) => {
+    requireAuthenticatedLibraryUser('rename playlists')
+    const existing = get().playlists.find((item) => item.id === playlistId)
+    const updated = await libraryApi.updatePlaylistApi(playlistId, {
+      name: name.trim(),
+      description: description !== undefined ? description.trim() : existing?.description,
+      isPublic: isPublic !== undefined ? isPublic : existing?.isPublic,
+    })
+    get().upsertPlaylist(updated)
+    return updated
+  },
+
+  togglePlaylistVisibility: async (playlistId) => {
+    requireAuthenticatedLibraryUser('update playlist visibility')
+    const target = get().playlists.find((item) => item.id === playlistId)
+    if (!target) {
+      throw new Error('Playlist not found.')
     }
-    set((state) => {
-      const playlists = [playlist, ...state.playlists]
-      persistFromState({ ...state, playlists })
-      return { playlists }
+    const updated = await libraryApi.updatePlaylistApi(playlistId, {
+      name: target.name,
+      description: target.description,
+      isPublic: !target.isPublic,
     })
-    return playlist
+    get().upsertPlaylist(updated)
+    return updated
   },
 
-  renamePlaylist: (playlistId, name, description, isPublic) => {
-    const trimmed = name.trim()
-    if (!trimmed) {
-      return
-    }
-    set((state) => {
-      const playlists = state.playlists.map((playlist) =>
-        playlist.id === playlistId
-          ? {
-              ...playlist,
-              name: trimmed,
-              description: description !== undefined ? description.trim() : playlist.description,
-              isPublic: isPublic !== undefined ? isPublic : playlist.isPublic,
-              updatedAt: new Date().toISOString(),
-            }
-          : playlist,
-      )
-      persistFromState({ ...state, playlists })
-      return { playlists }
-    })
+  deletePlaylist: async (playlistId) => {
+    requireAuthenticatedLibraryUser('delete playlists')
+    await libraryApi.deletePlaylistApi(playlistId)
+    set((state) => ({
+      playlists: state.playlists.filter((playlist) => playlist.id !== playlistId),
+    }))
   },
 
-  togglePlaylistVisibility: (playlistId) => {
-    set((state) => {
-      const playlists = state.playlists.map((playlist) =>
-        playlist.id === playlistId
-          ? {
-              ...playlist,
-              isPublic: !playlist.isPublic,
-              updatedAt: new Date().toISOString(),
-            }
-          : playlist,
-      )
-      persistFromState({ ...state, playlists })
-      return { playlists }
-    })
+  addSongToPlaylist: async (playlistId, songId) => {
+    requireAuthenticatedLibraryUser('add songs to playlists')
+    const updated = await libraryApi.addSongToPlaylistApi(playlistId, songId)
+    get().upsertPlaylist(updated)
+    return updated
   },
 
-  deletePlaylist: (playlistId) => {
-    set((state) => {
-      const playlists = state.playlists.filter((playlist) => playlist.id !== playlistId)
-      persistFromState({ ...state, playlists })
-      return { playlists }
-    })
+  removeSongFromPlaylist: async (playlistId, songId) => {
+    requireAuthenticatedLibraryUser('remove songs from playlists')
+    const updated = await libraryApi.removeSongFromPlaylistApi(playlistId, songId)
+    get().upsertPlaylist(updated)
+    return updated
   },
 
-  addSongToPlaylist: (playlistId, songId) => {
-    set((state) => {
-      const playlists = state.playlists.map((playlist) => {
-        if (playlist.id !== playlistId || playlist.songIds.includes(songId)) {
-          return playlist
-        }
-        return {
-          ...playlist,
-          songIds: [...playlist.songIds, songId],
-          updatedAt: new Date().toISOString(),
-        }
-      })
-      persistFromState({ ...state, playlists })
-      return { playlists }
-    })
-  },
-
-  removeSongFromPlaylist: (playlistId, songId) => {
-    set((state) => {
-      const playlists = state.playlists.map((playlist) =>
-        playlist.id === playlistId
-          ? {
-              ...playlist,
-              songIds: playlist.songIds.filter((id) => id !== songId),
-              updatedAt: new Date().toISOString(),
-            }
-          : playlist,
-      )
-      persistFromState({ ...state, playlists })
-      return { playlists }
-    })
-  },
-
-  reorderPlaylistSong: (playlistId, fromIndex, toIndex) => {
-    set((state) => {
-      const playlists = state.playlists.map((playlist) => {
-        if (
-          playlist.id !== playlistId ||
-          fromIndex === toIndex ||
-          fromIndex < 0 ||
-          toIndex < 0 ||
-          fromIndex >= playlist.songIds.length ||
-          toIndex >= playlist.songIds.length
-        ) {
-          return playlist
-        }
-        const nextIds = [...playlist.songIds]
-        const [moved] = nextIds.splice(fromIndex, 1)
-        if (!moved) {
-          return playlist
-        }
-        nextIds.splice(toIndex, 0, moved)
-        return {
-          ...playlist,
-          songIds: nextIds,
-          updatedAt: new Date().toISOString(),
-        }
-      })
-      persistFromState({ ...state, playlists })
-      return { playlists }
-    })
+  reorderPlaylistSong: async (playlistId, fromIndex, toIndex) => {
+    requireAuthenticatedLibraryUser('reorder playlist songs')
+    const updated = await libraryApi.reorderPlaylistSongsApi(playlistId, fromIndex, toIndex)
+    get().upsertPlaylist(updated)
+    return updated
   },
 
   recordHistory: (songId, sessionId) => {
@@ -398,6 +508,17 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 
   resetLibrary: () => {
     writeStoredLibrary(DEFAULT_PERSISTED)
-    set(DEFAULT_PERSISTED)
+    set({
+      ...DEFAULT_PERSISTED,
+      likedSongIds: [],
+      likedSongs: [],
+      likesLoading: false,
+      likesLoaded: false,
+      likesError: null,
+      playlists: [],
+      playlistsLoading: false,
+      playlistsLoaded: false,
+      playlistsError: null,
+    })
   },
 }))

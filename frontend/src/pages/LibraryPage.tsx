@@ -1,41 +1,70 @@
+import { useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { fetchPublicPlaylists } from '@/api/catalog'
 import { AlbumCard } from '@/components/catalog/AlbumCard'
 import { ArtistCard } from '@/components/catalog/ArtistCard'
 import { PlaylistCard } from '@/components/catalog/PlaylistCard'
 import { SongCard } from '@/components/catalog/SongCard'
-import { Button } from '@/components/ui/Button'
+import { Button, buttonClassName } from '@/components/ui/Button'
 import { PageHeader, Section } from '@/components/ui/PageHeader'
 import {
-  getPlaylistPage,
   getSongCardById,
   listAlbums,
   listArtists,
 } from '@/data/catalogSource'
+import { useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { useUiStore } from '@/stores/uiStore'
+import type { Playlist } from '@/types/catalog'
 
 export function LibraryPage() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const setCreatePlaylistModalOpen = useUiStore((state) => state.setCreatePlaylistModalOpen)
+  const showLibraryNotice = useUiStore((state) => state.showLibraryNotice)
+
   const playlists = useLibraryStore((state) => state.playlists)
+  const playlistsLoading = useLibraryStore((state) => state.playlistsLoading)
+  const playlistsLoaded = useLibraryStore((state) => state.playlistsLoaded)
+  const playlistsError = useLibraryStore((state) => state.playlistsError)
+  const likedSongs = useLibraryStore((state) => state.likedSongs)
+  const likesLoading = useLibraryStore((state) => state.likesLoading)
+  const likesLoaded = useLibraryStore((state) => state.likesLoaded)
+  const hydrateUserLibrary = useLibraryStore((state) => state.hydrateUserLibrary)
+
   const savedPlaylistIds = useLibraryStore((state) => state.savedPlaylistIds)
-  const likedSongIds = useLibraryStore((state) => state.likedSongIds)
   const followedArtistIds = useLibraryStore((state) => state.followedArtistIds)
   const savedAlbumIds = useLibraryStore((state) => state.savedAlbumIds)
   const history = useLibraryStore((state) => state.history)
+
+  const [publicPlaylists, setPublicPlaylists] = useState<Playlist[]>([])
+
+  useEffect(() => {
+    if (isAuthenticated && (!likesLoaded || !playlistsLoaded)) {
+      void hydrateUserLibrary()
+    }
+  }, [isAuthenticated, likesLoaded, playlistsLoaded, hydrateUserLibrary])
+
+  useEffect(() => {
+    if (savedPlaylistIds.length === 0) {
+      return
+    }
+    const controller = new AbortController()
+    void fetchPublicPlaylists(0, 20, controller.signal)
+      .then((list) => setPublicPlaylists(list))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [savedPlaylistIds.length])
 
   const followedArtists = listArtists().filter((artist) =>
     followedArtistIds.includes(artist.id),
   )
   const savedAlbums = listAlbums().filter((album) => savedAlbumIds.includes(album.id))
-  const savedCuratedPlaylists = savedPlaylistIds
-    .map((id) => getPlaylistPage(id)?.playlist)
-    .filter((playlist): playlist is NonNullable<typeof playlist> => Boolean(playlist))
+  const savedCuratedPlaylists = publicPlaylists.filter((playlist) =>
+    savedPlaylistIds.includes(playlist.id),
+  )
 
-  const likedSongs = likedSongIds
-    .map((id) => getSongCardById(id))
-    .filter((song): song is NonNullable<typeof song> => Boolean(song))
-    .slice(0, 6)
+  const previewLikedSongs = likedSongs.slice(0, 6)
 
   const recentlyPlayed = history
     .reduce<NonNullable<ReturnType<typeof getSongCardById>>[]>((acc, entry) => {
@@ -50,6 +79,19 @@ export function LibraryPage() {
     }, [])
     .slice(0, 6)
 
+  const handleOpenCreateModal = () => {
+    if (!isAuthenticated) {
+      showLibraryNotice({
+        type: 'info',
+        message: 'Sign in to create playlists in your ZOLO library.',
+        actionTo: '/login',
+        actionLabel: 'Sign in',
+      })
+      return
+    }
+    setCreatePlaylistModalOpen(true)
+  }
+
   return (
     <div className="page-enter space-y-10">
       <PageHeader
@@ -57,15 +99,28 @@ export function LibraryPage() {
         title="Your Library"
         description="Manage your custom playlists, liked songs, followed artists, saved albums, and recent playback."
         action={
-          <Button onClick={() => setCreatePlaylistModalOpen(true)} className="gap-2">
+          <Button onClick={handleOpenCreateModal} className="gap-2">
             <Plus className="h-4 w-4" aria-hidden="true" />
             New Playlist
           </Button>
         }
       />
 
-      <Section title="Your Playlists" description="Playlists created in your ZOLO library.">
-        {playlists.length === 0 && savedCuratedPlaylists.length === 0 ? (
+      <Section title="Your Playlists" description="Playlists stored in your ZOLO account.">
+        {!isAuthenticated ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
+            <span>Sign in to create, edit, and sync your custom playlists.</span>
+            <Link to="/login" state={{ from: '/library' }} className={buttonClassName('primary')}>
+              Sign in
+            </Link>
+          </div>
+        ) : playlistsLoading && playlists.length === 0 ? (
+          <div className="h-28 animate-pulse rounded-2xl border border-line bg-surface/60" />
+        ) : playlistsError && playlists.length === 0 ? (
+          <div role="alert" className="rounded-2xl border border-danger/40 bg-danger/10 p-6 text-sm text-danger">
+            {playlistsError}
+          </div>
+        ) : playlists.length === 0 && savedCuratedPlaylists.length === 0 ? (
           <div className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
             No custom or saved playlists yet. Create a playlist to organize your tracks.
           </div>
@@ -78,6 +133,7 @@ export function LibraryPage() {
                 title={playlist.name}
                 description={playlist.description}
                 songIds={playlist.songIds}
+                tracks={playlist.tracks}
                 isPublic={playlist.isPublic}
               />
             ))}
@@ -88,6 +144,8 @@ export function LibraryPage() {
                 title={playlist.title}
                 description={playlist.description}
                 songIds={playlist.songIds}
+                tracks={playlist.tracks}
+                artworkUrl={playlist.artworkUrl}
                 isPublic={playlist.isPublic}
                 badge="Saved"
               />
@@ -96,15 +154,21 @@ export function LibraryPage() {
         )}
       </Section>
 
-      <Section title="Liked Songs" description={`${likedSongIds.length} liked track(s).`}>
-        {likedSongs.length === 0 ? (
+      <Section title="Liked Songs" description={`${likedSongs.length} liked track(s).`}>
+        {!isAuthenticated ? (
+          <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
+            Sign in to save liked songs to your collection.
+          </p>
+        ) : likesLoading && likedSongs.length === 0 ? (
+          <div className="h-24 animate-pulse rounded-2xl border border-line bg-surface/60" />
+        ) : previewLikedSongs.length === 0 ? (
           <p className="rounded-2xl border border-line bg-surface p-6 text-sm text-muted">
             No liked songs yet.
           </p>
         ) : (
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {likedSongs.map((song) => (
+              {previewLikedSongs.map((song) => (
                 <SongCard key={song.id} song={song} contextQueue={likedSongs} />
               ))}
             </div>

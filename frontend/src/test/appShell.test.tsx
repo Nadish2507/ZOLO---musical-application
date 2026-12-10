@@ -1,12 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { routes } from '@/app/router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as authApi from '@/api/auth'
+import { api } from '@/api/client'
+import { routes } from '@/app/router'
+import { listPublicPlaylists, spotlightSongs } from '@/data/catalogSource'
 import { useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { useUiStore } from '@/stores/uiStore'
+import type { UserPlaylist } from '@/types/library'
 
 function renderAt(path: string) {
   const memoryRouter = createMemoryRouter(routes, { initialEntries: [path] })
@@ -14,6 +17,8 @@ function renderAt(path: string) {
 }
 
 describe('ZOLO AppShell & Phase 3 interactions', () => {
+  const originalAdapter = api.defaults.adapter
+
   beforeEach(() => {
     window.localStorage.clear()
     useLibraryStore.getState().resetLibrary()
@@ -22,7 +27,36 @@ describe('ZOLO AppShell & Phase 3 interactions', () => {
       mobileNavOpen: false,
       queueOpen: false,
       createPlaylistModalOpen: false,
+      libraryNotice: null,
     })
+    api.defaults.adapter = async (config) => {
+      const url = config.url ?? ''
+      if (url === '/playlists/public') {
+        return { data: listPublicPlaylists(), status: 200, statusText: 'OK', headers: {}, config }
+      }
+      if (url === '/catalog/overview') {
+        return {
+          data: {
+            counts: { songCount: 0, albumCount: 0, artistCount: 0, playlistCount: 0, genreCount: 0 },
+            trendingSongs: spotlightSongs(),
+            newReleases: [],
+            featuredAlbums: [],
+            popularArtists: [],
+            recommendedPlaylists: [],
+            genres: [],
+          },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        }
+      }
+      return { data: [], status: 200, statusText: 'OK', headers: {}, config }
+    }
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
   })
 
   it('navigates via the global search input', async () => {
@@ -46,7 +80,45 @@ describe('ZOLO AppShell & Phase 3 interactions', () => {
     expect(screen.queryByRole('dialog', { name: /mobile navigation drawer/i })).not.toBeInTheDocument()
   })
 
-  it('creates a playlist from the sidebar and navigates to it', async () => {
+  it('creates a playlist from the sidebar and navigates to it when authenticated', async () => {
+    useAuthStore.getState().setSession({
+      accessToken: 'test-token',
+      user: {
+        id: 1,
+        email: 'listener@zolo.app',
+        username: 'listener',
+        displayName: 'ZOLO Listener',
+        bio: null,
+        roles: ['ROLE_USER'],
+      },
+    })
+
+    const createdPlaylist: UserPlaylist = {
+      id: 'pl-late-coding-1',
+      name: 'Late Coding',
+      description: '',
+      isPublic: false,
+      songIds: [],
+      tracks: [],
+      createdAt: '2025-01-01T00:00:00Z',
+      updatedAt: '2025-01-01T00:00:00Z',
+    }
+
+    api.defaults.adapter = async (config) => {
+      const url = config.url ?? ''
+      const method = (config.method ?? 'get').toLowerCase()
+      if (url === '/playlists/public') {
+        return { data: [], status: 200, statusText: 'OK', headers: {}, config }
+      }
+      if (url === '/playlists' && method === 'post') {
+        return { data: createdPlaylist, status: 201, statusText: 'Created', headers: {}, config }
+      }
+      if (url === `/playlists/${createdPlaylist.id}` && method === 'get') {
+        return { data: createdPlaylist, status: 200, statusText: 'OK', headers: {}, config }
+      }
+      return { data: [], status: 200, statusText: 'OK', headers: {}, config }
+    }
+
     const user = userEvent.setup()
     renderAt('/')
 

@@ -111,7 +111,23 @@ export function PlayBar() {
             <IconButton
               label={isLiked ? 'Unlike song' : 'Like song'}
               pressed={isLiked}
-              onClick={() => toggleLikeSong(currentTrack.id)}
+              onClick={() =>
+                void toggleLikeSong(currentTrack.id, {
+                  id: currentTrack.id,
+                  title: currentTrack.title,
+                  artistName: currentTrack.artistName,
+                  artistId: currentTrack.artistId ?? null,
+                  artists: currentTrack.artists ?? [],
+                  albumId: currentTrack.albumId,
+                  albumTitle: currentTrack.albumTitle ?? 'Single',
+                  durationSeconds: currentTrack.durationSeconds,
+                  explicitContent: false,
+                  coverSeed: currentTrack.coverSeed,
+                  artworkUrl: currentTrack.artworkUrl ?? null,
+                  genreName: 'Music',
+                  genreId: null,
+                })
+              }
               className="hidden h-8 w-8 shrink-0 sm:grid"
             >
               <Heart
@@ -127,8 +143,12 @@ export function PlayBar() {
             <IconButton
               label="Toggle shuffle"
               pressed={shuffle}
+              title={shuffle ? 'Shuffle enabled' : 'Shuffle disabled'}
               onClick={toggleShuffle}
-              className="hidden h-8 w-8 sm:grid"
+              className={cn(
+                'hidden h-8 w-8 sm:grid',
+                shuffle ? 'bg-accent/15 text-accent-soft ring-1 ring-accent/40' : '',
+              )}
             >
               <Shuffle className="h-4 w-4" aria-hidden="true" />
             </IconButton>

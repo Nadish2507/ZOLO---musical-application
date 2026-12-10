@@ -15,6 +15,22 @@ public interface PlaylistSongRepository extends JpaRepository<PlaylistSong, Long
     void deleteByPlaylistIdAndSongId(Long playlistId, Long songId);
 
     @Query("""
+            SELECT ps FROM PlaylistSong ps
+            JOIN FETCH ps.song s
+            WHERE ps.playlist.id = :playlistId
+            ORDER BY ps.position ASC, ps.id ASC
+            """)
+    List<PlaylistSong> findByPlaylistIdWithSongOrderByPositionAsc(@Param("playlistId") Long playlistId);
+
+    @Query("""
+            SELECT ps FROM PlaylistSong ps
+            JOIN FETCH ps.song s
+            WHERE ps.playlist.id IN :playlistIds
+            ORDER BY ps.playlist.id ASC, ps.position ASC, ps.id ASC
+            """)
+    List<PlaylistSong> findByPlaylistIdInWithSongOrderByPositionAsc(@Param("playlistIds") Collection<Long> playlistIds);
+
+    @Query("""
             SELECT ps.playlist.id, ps.song.id FROM PlaylistSong ps
             WHERE ps.playlist.id IN :playlistIds
               AND ps.song.releaseStatus = :status

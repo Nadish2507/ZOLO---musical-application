@@ -1,3 +1,5 @@
+import type { SongCard } from '@/types/catalog'
+
 export type AudioQuality = '96' | '160' | '320'
 
 export interface UserPlaylist {
@@ -6,6 +8,7 @@ export interface UserPlaylist {
   description: string
   isPublic: boolean
   songIds: string[]
+  tracks?: SongCard[]
   createdAt: string
   updatedAt: string
 }

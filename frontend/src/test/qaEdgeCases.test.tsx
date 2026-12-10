@@ -33,14 +33,16 @@ describe('Phase 6 QA edge cases: storage safety, sleep timer, unmount cleanup & 
     window.localStorage.setItem(
       'zolo.library.v1',
       JSON.stringify({
-        likedSongIds: ['ok-1', 42, null],
+        followedArtistIds: ['ok-1', 42, null],
+        likedSongIds: ['legacy-local-ignored'],
         settings: { streamingQuality: 'invalid-bitrate', autoplayNext: 'yes' },
       }),
     )
     vi.resetModules()
     const { useLibraryStore: reloadedStore } = await import('@/stores/libraryStore')
     const state = reloadedStore.getState()
-    expect(state.likedSongIds).toEqual(['ok-1'])
+    expect(state.followedArtistIds).toEqual(['ok-1'])
+    expect(state.likedSongIds).toEqual([])
     expect(state.settings.streamingQuality).toBe('320')
     expect(state.settings.autoplayNext).toBe(true)
   })

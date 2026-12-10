@@ -1,34 +1,71 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { ListMusic, Plus } from 'lucide-react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { fetchPublicPlaylists } from '@/api/catalog'
+import { getErrorMessage } from '@/api/errors'
 import { Logo } from '@/components/brand/Logo'
 import { ADMIN_NAV_ITEM, PRIMARY_NAV_ITEMS } from '@/components/layout/navLinks'
-import { listPublicPlaylists } from '@/data/catalogSource'
 import { cn } from '@/lib/cn'
 import { useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
+import { useUiStore } from '@/stores/uiStore'
+import type { Playlist } from '@/types/catalog'
 
 export function Sidebar() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
   const playlists = useLibraryStore((state) => state.playlists)
   const createPlaylist = useLibraryStore((state) => state.createPlaylist)
+  const showLibraryNotice = useUiStore((state) => state.showLibraryNotice)
 
   const [creating, setCreating] = useState(false)
   const [playlistName, setPlaylistName] = useState('')
+  const [creatingBusy, setCreatingBusy] = useState(false)
+  const [createError, setCreateError] = useState<string | null>(null)
+  const [publicPlaylists, setPublicPlaylists] = useState<Playlist[]>([])
 
-  const publicPlaylists = listPublicPlaylists()
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchPublicPlaylists(0, 6, controller.signal)
+      .then((list) => setPublicPlaylists(list))
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
 
-  const handleCreatePlaylist = (event: FormEvent) => {
-    event.preventDefault()
-    const trimmed = playlistName.trim()
-    if (!trimmed) {
+  const handleToggleCreate = () => {
+    if (!isAuthenticated) {
+      showLibraryNotice({
+        type: 'info',
+        message: 'Sign in to create playlists in your ZOLO library.',
+        actionTo: '/login',
+        actionLabel: 'Sign in',
+      })
       return
     }
-    const created = createPlaylist(trimmed)
-    setPlaylistName('')
-    setCreating(false)
-    navigate(`/playlist/${created.id}`)
+    setCreateError(null)
+    setCreating((value) => !value)
+  }
+
+  const handleCreatePlaylist = async (event: FormEvent) => {
+    event.preventDefault()
+    const trimmed = playlistName.trim()
+    if (trimmed.length < 2) {
+      setCreateError('Name must be at least 2 characters.')
+      return
+    }
+    setCreatingBusy(true)
+    setCreateError(null)
+    try {
+      const created = await createPlaylist(trimmed)
+      setPlaylistName('')
+      setCreating(false)
+      navigate(`/playlist/${created.id}`)
+    } catch (error) {
+      setCreateError(getErrorMessage(error))
+    } finally {
+      setCreatingBusy(false)
+    }
   }
 
   return (
@@ -77,7 +114,7 @@ export function Sidebar() {
           <button
             type="button"
             aria-label="Create playlist"
-            onClick={() => setCreating((value) => !value)}
+            onClick={handleToggleCreate}
             className="grid h-7 w-7 place-items-center rounded-lg text-muted transition hover:bg-raised hover:text-ink"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -85,28 +122,39 @@ export function Sidebar() {
         </div>
 
         {creating ? (
-          <form onSubmit={handleCreatePlaylist} className="mb-3 grid gap-2 px-1">
+          <form onSubmit={(event) => void handleCreatePlaylist(event)} className="mb-3 grid gap-2 px-1">
             <input
               type="text"
               value={playlistName}
-              onChange={(event) => setPlaylistName(event.target.value)}
+              onChange={(event) => {
+                setPlaylistName(event.target.value)
+                if (createError) setCreateError(null)
+              }}
               placeholder="Playlist name..."
               aria-label="New playlist name"
               className="h-9 w-full rounded-lg border border-line bg-canvas px-3 text-xs text-ink outline-none placeholder:text-muted focus:border-accent"
               autoFocus
             />
+            {createError ? (
+              <p role="alert" className="text-[11px] text-danger">
+                {createError}
+              </p>
+            ) : null}
             <div className="flex gap-2">
               <button
                 type="submit"
-                className="flex-1 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-accent-deep"
+                disabled={creatingBusy}
+                className="flex-1 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-accent-deep disabled:opacity-50"
               >
-                Create
+                {creatingBusy ? 'Saving...' : 'Create'}
               </button>
               <button
                 type="button"
+                disabled={creatingBusy}
                 onClick={() => {
                   setCreating(false)
                   setPlaylistName('')
+                  setCreateError(null)
                 }}
                 className="rounded-lg border border-line px-2.5 py-1.5 text-xs text-muted transition hover:text-ink"
               >

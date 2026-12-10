@@ -147,7 +147,23 @@ export function FullscreenPlayer() {
                   <IconButton
                     label={isLiked ? 'Unlike song' : 'Like song'}
                     pressed={isLiked}
-                    onClick={() => toggleLikeSong(track.id)}
+                    onClick={() =>
+                      void toggleLikeSong(track.id, {
+                        id: track.id,
+                        title: track.title,
+                        artistName: track.artistName,
+                        artistId: track.artistId ?? null,
+                        artists: track.artists ?? [],
+                        albumId: track.albumId,
+                        albumTitle: track.albumTitle ?? 'Single',
+                        durationSeconds: track.durationSeconds,
+                        explicitContent: false,
+                        coverSeed: track.coverSeed,
+                        artworkUrl: track.artworkUrl ?? null,
+                        genreName: 'Music',
+                        genreId: null,
+                      })
+                    }
                     className="h-9 w-9 shrink-0"
                   >
                     <Heart
@@ -235,7 +251,9 @@ export function FullscreenPlayer() {
               <IconButton
                 label="Toggle shuffle"
                 pressed={shuffle}
+                title={shuffle ? 'Shuffle enabled' : 'Shuffle disabled'}
                 onClick={toggleShuffle}
+                className={shuffle ? 'bg-accent/15 text-accent-soft ring-1 ring-accent/40' : ''}
               >
                 <Shuffle className="h-5 w-5" aria-hidden="true" />
               </IconButton>

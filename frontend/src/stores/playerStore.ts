@@ -12,6 +12,7 @@ export function createPlaybackSessionId(): string {
 
 export interface PlayerState {
   queue: PlayerTrack[]
+  originalQueue: PlayerTrack[]
   currentIndex: number
   currentSessionId: string | null
   isPlaying: boolean
@@ -66,25 +67,38 @@ function shuffleItems<T>(items: T[], keepFirst?: T): T[] {
   const pool = keepFirst ? items.filter((item) => item !== keepFirst) : [...items]
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1))
-      ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
+    ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
   }
   return keepFirst ? [keepFirst, ...pool] : pool
 }
 
-function pickRandomIndex(length: number, excludeIndex: number): number {
-  if (length <= 1) {
-    return 0
+function shuffleWithAnchor(tracks: PlayerTrack[], anchorIndex: number): PlayerTrack[] {
+  const anchor = tracks[anchorIndex]
+  if (!anchor) {
+    return shuffleItems(tracks)
   }
-  let candidate = Math.floor(Math.random() * length)
-  if (candidate === excludeIndex) {
-    candidate = (excludeIndex + 1) % length
-  }
-  return candidate
+  const remaining = tracks.filter((_, index) => index !== anchorIndex)
+  return [anchor, ...shuffleItems(remaining)]
 }
 
-/** Manages playback state, queue ordering, audio status, and unique playback sessions. */
+function shuffleCycleAvoidingImmediateRepeat(
+  tracks: PlayerTrack[],
+  lastTrackId?: string,
+): PlayerTrack[] {
+  const nextCycle = shuffleItems(tracks)
+  if (nextCycle.length > 1 && lastTrackId && nextCycle[0]?.id === lastTrackId) {
+    const swapIndex = nextCycle.findIndex((item) => item.id !== lastTrackId)
+    if (swapIndex > 0) {
+      ;[nextCycle[0], nextCycle[swapIndex]] = [nextCycle[swapIndex]!, nextCycle[0]!]
+    }
+  }
+  return nextCycle
+}
+
+/** Manages playback state, queue ordering, shuffle restoration, audio status, and sessions. */
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   queue: [],
+  originalQueue: [],
   currentIndex: 0,
   currentSessionId: null,
   isPlaying: false,
@@ -101,13 +115,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   selectTrack: (track, queue = [], autoplay = true) => {
     const baseQueue = queue.length > 0 ? [...queue] : [track]
     const existingIndex = baseQueue.findIndex((item) => item.id === track.id)
-    const nextQueue = existingIndex >= 0 ? baseQueue : [track, ...baseQueue]
-    const nextIndex = existingIndex >= 0 ? existingIndex : 0
-    const selected = nextQueue[nextIndex] ?? track
+    const orderedQueue = existingIndex >= 0 ? baseQueue : [track, ...baseQueue]
+    const orderedIndex = existingIndex >= 0 ? existingIndex : 0
+    const selected = orderedQueue[orderedIndex] ?? track
     const validSource = hasValidAudioSource(selected)
+
+    const isShuffled = get().shuffle
+    const nextQueue =
+      isShuffled && orderedQueue.length > 1
+        ? shuffleWithAnchor(orderedQueue, orderedIndex)
+        : orderedQueue
+    const nextIndex = isShuffled && orderedQueue.length > 1 ? 0 : orderedIndex
 
     set({
       queue: nextQueue,
+      originalQueue: orderedQueue,
       currentIndex: nextIndex,
       currentSessionId: validSource && autoplay ? createPlaybackSessionId() : null,
       isPlaying: validSource ? autoplay : false,
@@ -118,20 +140,23 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     })
   },
 
-  playQueue: (queue, startIndex = 0, shuffled = false) => {
+  playQueue: (queue, startIndex = 0, shuffled) => {
     if (queue.length === 0) {
       return
     }
-    const safeStart = Math.max(0, Math.min(startIndex, queue.length - 1))
-    const nextQueue = shuffled ? shuffleItems([...queue]) : [...queue]
-    const nextIndex = shuffled ? 0 : safeStart
+    const orderedQueue = [...queue]
+    const safeStart = Math.max(0, Math.min(startIndex, orderedQueue.length - 1))
+    const nextShuffle = shuffled !== undefined ? shuffled : get().shuffle
+    const nextQueue = nextShuffle ? shuffleItems(orderedQueue) : orderedQueue
+    const nextIndex = nextShuffle ? 0 : safeStart
     const target = nextQueue[nextIndex]!
     const validSource = hasValidAudioSource(target)
 
     set({
       queue: nextQueue,
+      originalQueue: orderedQueue,
       currentIndex: nextIndex,
-      shuffle: shuffled ? true : get().shuffle,
+      shuffle: nextShuffle,
       currentSessionId: validSource ? createPlaybackSessionId() : null,
       isPlaying: validSource,
       isBuffering: false,
@@ -191,31 +216,58 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       return
     }
 
-    let nextIndex: number
-    if (state.shuffle && state.queue.length > 1) {
-      nextIndex = pickRandomIndex(state.queue.length, state.currentIndex)
-    } else {
-      const candidate = state.currentIndex + 1
-      if (candidate >= state.queue.length) {
-        if (fromEnded && state.repeat === 'off') {
-          set({
-            isPlaying: false,
-            positionSeconds: 0,
-            seekRequestId: state.seekRequestId + 1,
-            isBuffering: false,
-          })
-          return
-        }
-        nextIndex = 0
-      } else {
-        nextIndex = candidate
+    const candidate = state.currentIndex + 1
+    if (candidate >= state.queue.length) {
+      if (fromEnded && state.repeat === 'off') {
+        set({
+          isPlaying: false,
+          positionSeconds: 0,
+          seekRequestId: state.seekRequestId + 1,
+          isBuffering: false,
+        })
+        return
       }
+
+      if (state.shuffle && state.queue.length > 1) {
+        const current = getCurrentTrack(state)
+        const baseOriginal =
+          state.originalQueue.length > 0 ? state.originalQueue : state.queue
+        const nextQueue = shuffleCycleAvoidingImmediateRepeat(baseOriginal, current?.id)
+        const nextTrack = nextQueue[0]!
+        const validSource = hasValidAudioSource(nextTrack)
+        set({
+          queue: nextQueue,
+          currentIndex: 0,
+          positionSeconds: 0,
+          durationSeconds: nextTrack.durationSeconds,
+          isPlaying: validSource,
+          isBuffering: false,
+          audioError: validSource
+            ? null
+            : 'No playable audio source is available for this track.',
+          currentSessionId: validSource ? createPlaybackSessionId() : null,
+        })
+        return
+      }
+
+      const wrappedTrack = state.queue[0]!
+      const validSource = hasValidAudioSource(wrappedTrack)
+      set({
+        currentIndex: 0,
+        positionSeconds: 0,
+        durationSeconds: wrappedTrack.durationSeconds,
+        isPlaying: validSource,
+        isBuffering: false,
+        audioError: validSource ? null : 'No playable audio source is available for this track.',
+        currentSessionId: validSource ? createPlaybackSessionId() : null,
+      })
+      return
     }
 
-    const nextTrack = state.queue[nextIndex]!
+    const nextTrack = state.queue[candidate]!
     const validSource = hasValidAudioSource(nextTrack)
     set({
-      currentIndex: nextIndex,
+      currentIndex: candidate,
       positionSeconds: 0,
       durationSeconds: nextTrack.durationSeconds,
       isPlaying: validSource,
@@ -259,7 +311,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (!hasValidAudioSource(track)) {
       return
     }
-    const maxDuration = state.durationSeconds > 0 ? state.durationSeconds : (track?.durationSeconds ?? 0)
+    const maxDuration =
+      state.durationSeconds > 0 ? state.durationSeconds : (track?.durationSeconds ?? 0)
     const clamped = Math.min(maxDuration, Math.max(0, seconds))
     set({
       positionSeconds: clamped,
@@ -274,7 +327,43 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   toggleMuted: () => set((state) => ({ muted: !state.muted })),
 
-  toggleShuffle: () => set((state) => ({ shuffle: !state.shuffle })),
+  toggleShuffle: () =>
+    set((state) => {
+      if (!state.shuffle) {
+        if (state.queue.length === 0) {
+          return { shuffle: true }
+        }
+        const baseOriginal =
+          state.originalQueue.length > 0 ? [...state.originalQueue] : [...state.queue]
+        if (state.queue.length <= 1) {
+          return {
+            shuffle: true,
+            originalQueue: baseOriginal,
+          }
+        }
+        const shuffledQueue = shuffleWithAnchor(state.queue, state.currentIndex)
+        return {
+          shuffle: true,
+          originalQueue: baseOriginal,
+          queue: shuffledQueue,
+          currentIndex: 0,
+        }
+      }
+
+      if (state.queue.length === 0) {
+        return { shuffle: false }
+      }
+      const restored =
+        state.originalQueue.length > 0 ? [...state.originalQueue] : [...state.queue]
+      const current = getCurrentTrack(state)
+      const restoredIndex = current ? restored.findIndex((item) => item.id === current.id) : 0
+      return {
+        shuffle: false,
+        queue: restored,
+        originalQueue: restored,
+        currentIndex: restoredIndex >= 0 ? restoredIndex : 0,
+      }
+    }),
 
   cycleRepeat: () => {
     const currentIndex = repeatOrder.indexOf(get().repeat)
@@ -288,6 +377,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         const validSource = hasValidAudioSource(track)
         return {
           queue: [track],
+          originalQueue: [track],
           currentIndex: 0,
           durationSeconds: track.durationSeconds,
           positionSeconds: 0,
@@ -295,7 +385,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           audioError: validSource ? null : 'No playable audio source is available for this track.',
         }
       }
-      return { queue: [...state.queue, track] }
+      return {
+        queue: [...state.queue, track],
+        originalQueue: [...state.originalQueue, track],
+      }
     })
   },
 
@@ -305,6 +398,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         const validSource = hasValidAudioSource(track)
         return {
           queue: [track],
+          originalQueue: [track],
           currentIndex: 0,
           durationSeconds: track.durationSeconds,
           positionSeconds: 0,
@@ -314,7 +408,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
       const nextQueue = [...state.queue]
       nextQueue.splice(state.currentIndex + 1, 0, track)
-      return { queue: nextQueue }
+
+      const current = getCurrentTrack(state)
+      const nextOriginal = [...state.originalQueue]
+      const origIndex = current
+        ? nextOriginal.findIndex((item) => item.id === current.id)
+        : nextOriginal.length - 1
+      nextOriginal.splice(origIndex >= 0 ? origIndex + 1 : nextOriginal.length, 0, track)
+
+      return {
+        queue: nextQueue,
+        originalQueue: nextOriginal,
+      }
     })
   },
 
@@ -323,10 +428,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       if (index < 0 || index >= state.queue.length) {
         return state
       }
+      const removedTrack = state.queue[index]
       const nextQueue = state.queue.filter((_, itemIndex) => itemIndex !== index)
+      const removeOriginalIdx = removedTrack
+        ? state.originalQueue.findIndex((item) => item.id === removedTrack.id)
+        : -1
+      const nextOriginal =
+        removeOriginalIdx >= 0
+          ? state.originalQueue.filter((_, i) => i !== removeOriginalIdx)
+          : state.originalQueue
+
       if (nextQueue.length === 0) {
         return {
           queue: [],
+          originalQueue: [],
           currentIndex: 0,
           currentSessionId: null,
           isPlaying: false,
@@ -338,7 +453,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
 
       if (index < state.currentIndex) {
-        return { queue: nextQueue, currentIndex: state.currentIndex - 1 }
+        return {
+          queue: nextQueue,
+          originalQueue: nextOriginal,
+          currentIndex: state.currentIndex - 1,
+        }
       }
 
       if (index === state.currentIndex) {
@@ -347,6 +466,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         const validSource = hasValidAudioSource(replacement)
         return {
           queue: nextQueue,
+          originalQueue: nextOriginal,
           currentIndex: nextIndex,
           positionSeconds: 0,
           durationSeconds: replacement.durationSeconds,
@@ -357,7 +477,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         }
       }
 
-      return { queue: nextQueue }
+      return { queue: nextQueue, originalQueue: nextOriginal }
     })
   },
 
@@ -390,6 +510,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
       return {
         queue: nextQueue,
+        originalQueue: state.shuffle ? state.originalQueue : nextQueue,
         currentIndex: nextCurrentIndex,
       }
     })
@@ -416,6 +537,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   clearQueue: () =>
     set({
       queue: [],
+      originalQueue: [],
       currentIndex: 0,
       currentSessionId: null,
       isPlaying: false,
@@ -446,9 +568,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           ? state
           : { audioError: null }
         : {
-          audioError: message,
-          isPlaying: false,
-          isBuffering: false,
-        },
+            audioError: message,
+            isPlaying: false,
+            isBuffering: false,
+          },
     ),
 }))

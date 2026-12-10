@@ -8,6 +8,7 @@ import {
   catalogueCounts,
   getAlbumPage,
   getArtistPage,
+  getPlaylistPage,
   listAlbums,
   listAlbumsByRelease,
   listArtists,
@@ -77,6 +78,38 @@ function installCatalogMockAdapter(): AxiosAdapter {
         return { data: { message: 'Artist not found.' }, status: 404, statusText: 'Not Found', headers: {}, config }
       }
       return { data: detail, status: 200, statusText: 'OK', headers: {}, config }
+    }
+    if (url === '/playlists/public') {
+      return { data: listPublicPlaylists(), status: 200, statusText: 'OK', headers: {}, config }
+    }
+    if (url.startsWith('/playlists/public/')) {
+      const id = decodeURIComponent(url.replace('/playlists/public/', ''))
+      const detail = getPlaylistPage(id)
+      if (!detail) {
+        return {
+          data: { message: 'Playlist not found.' },
+          status: 404,
+          statusText: 'Not Found',
+          headers: {},
+          config,
+        }
+      }
+      return {
+        data: {
+          id: detail.playlist.id,
+          name: detail.playlist.title,
+          description: detail.playlist.description,
+          isPublic: detail.playlist.isPublic,
+          songIds: detail.tracks.map((track) => track.id),
+          tracks: detail.tracks,
+          createdAt: '2025-01-01T00:00:00Z',
+          updatedAt: '2025-01-01T00:00:00Z',
+        },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      }
     }
     return { data: [], status: 200, statusText: 'OK', headers: {}, config }
   }

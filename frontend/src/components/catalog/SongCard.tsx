@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react'
 import { FolderPlus, Heart, ListPlus, ListStart, Pause, Play } from 'lucide-react'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
 import { Artwork } from '@/components/ui/Artwork'
@@ -20,6 +21,7 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
   )
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const selectTrack = usePlayerStore((state) => state.selectTrack)
+  const play = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
   const addToQueue = usePlayerStore((state) => state.addToQueue)
   const playNext = usePlayerStore((state) => state.playNext)
@@ -37,6 +39,23 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
     selectTrack(toPlayerTrack(song), mappedQueue, true)
   }
 
+  const handleCardClick = (event: MouseEvent<HTMLElement>) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, input, select, textarea')
+    ) {
+      return
+    }
+    if (isCurrent) {
+      if (!isPlaying) {
+        play()
+      }
+      return
+    }
+    const mappedQueue = (contextQueue ?? [song]).map((item) => toPlayerTrack(item))
+    selectTrack(toPlayerTrack(song), mappedQueue, true)
+  }
+
   const genreLabel =
     song.genres && song.genres.length > 0
       ? song.genres.map((genre) => genre.name).join(', ')
@@ -45,8 +64,9 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
 
   return (
     <article
+      onClick={handleCardClick}
       className={cn(
-        'lift group flex items-center gap-3 rounded-2xl border bg-surface p-3',
+        'lift group flex cursor-pointer items-center gap-3 rounded-2xl border bg-surface p-3',
         isCurrent ? 'border-accent/60 bg-raised/90' : 'border-line',
       )}
     >
@@ -88,7 +108,7 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
       <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
-          onClick={() => toggleLikeSong(song.id)}
+          onClick={() => void toggleLikeSong(song.id, song)}
           aria-label={isLiked ? `Unlike ${song.title}` : `Like ${song.title}`}
           aria-pressed={isLiked}
           className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-white/10 hover:text-ink"

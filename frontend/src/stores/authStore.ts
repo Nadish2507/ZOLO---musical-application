@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import * as authApi from '@/api/auth'
+import { useLibraryStore } from '@/stores/libraryStore'
 import { useUiStore } from '@/stores/uiStore'
 import type {
   AuthUser,
@@ -58,13 +59,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       isAuthenticated: Boolean(state.accessToken && user),
     })),
 
-  clearSession: () =>
+  clearSession: () => {
     set({
       accessToken: null,
       user: null,
       isAuthenticated: false,
       isLoading: false,
-    }),
+    })
+    useLibraryStore.getState().clearUserLibrary()
+  },
 
   initializeAuth: async () => {
     if (get().hasInitialized) {
@@ -95,6 +98,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           user: freshUser,
           isAuthenticated: true,
         })
+        void useLibraryStore.getState().hydrateUserLibrary()
         return freshUser
       } catch {
         get().clearSession()
@@ -121,6 +125,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         isAuthenticated: true,
         hasInitialized: true,
       })
+      void useLibraryStore.getState().hydrateUserLibrary()
       return session.user
     } finally {
       set({ isLoading: false })
@@ -139,6 +144,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isAuthenticated: true,
           hasInitialized: true,
         })
+        void useLibraryStore.getState().hydrateUserLibrary()
       } else {
         set({ hasInitialized: true })
       }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { MouseEvent, ReactNode } from 'react'
 import { FolderPlus, Heart, ListPlus, ListStart, Pause, Play } from 'lucide-react'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
 import { Artwork } from '@/components/ui/Artwork'
@@ -30,6 +30,7 @@ export function SongRow({
   )
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const selectTrack = usePlayerStore((state) => state.selectTrack)
+  const play = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
   const addToQueue = usePlayerStore((state) => state.addToQueue)
   const playNext = usePlayerStore((state) => state.playNext)
@@ -47,10 +48,28 @@ export function SongRow({
     selectTrack(toPlayerTrack(song), mappedQueue, true)
   }
 
+  const handleRowClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (
+      event.target instanceof Element &&
+      event.target.closest('button, a, input, select, textarea')
+    ) {
+      return
+    }
+    if (isCurrent) {
+      if (!isPlaying) {
+        play()
+      }
+      return
+    }
+    const mappedQueue = (contextQueue ?? [song]).map((item) => toPlayerTrack(item))
+    selectTrack(toPlayerTrack(song), mappedQueue, true)
+  }
+
   return (
     <div
+      onClick={handleRowClick}
       className={cn(
-        'group flex items-center justify-between gap-3 px-4 py-3 transition hover:bg-white/5',
+        'group flex cursor-pointer items-center justify-between gap-3 px-4 py-3 transition hover:bg-white/5',
         isCurrent ? 'bg-raised/70' : '',
       )}
     >
@@ -111,7 +130,7 @@ export function SongRow({
       <div className="flex shrink-0 items-center gap-1.5">
         <button
           type="button"
-          onClick={() => toggleLikeSong(song.id)}
+          onClick={() => void toggleLikeSong(song.id, song)}
           aria-label={isLiked ? `Unlike ${song.title}` : `Like ${song.title}`}
           aria-pressed={isLiked}
           className="grid h-8 w-8 place-items-center rounded-lg text-muted transition hover:bg-white/10 hover:text-ink"
