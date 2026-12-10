@@ -177,13 +177,17 @@ export function FullscreenPlayer() {
                 {track.albumTitle ? (
                   <>
                     {' · '}
-                    <Link
-                      to={`/album/${track.albumId}`}
-                      onClick={() => setFullscreenOpen(false)}
-                      className="hover:text-ink hover:underline"
-                    >
-                      {track.albumTitle}
-                    </Link>
+                    {track.albumId ? (
+                      <Link
+                        to={`/album/${track.albumId}`}
+                        onClick={() => setFullscreenOpen(false)}
+                        className="hover:text-ink hover:underline"
+                      >
+                        {track.albumTitle}
+                      </Link>
+                    ) : (
+                      <span>{track.albumTitle}</span>
+                    )}
                   </>
                 ) : null}
               </p>
@@ -216,8 +220,8 @@ export function FullscreenPlayer() {
                 aria-label="Fullscreen seek slider"
                 min={0}
                 max={effectiveDuration || 100}
-                step={0.5}
-                value={Math.min(positionSeconds, effectiveDuration || 100)}
+                step={0.1}
+                value={effectiveDuration > 0 ? Math.min(positionSeconds, effectiveDuration) : 0}
                 disabled={!track?.audioUrl}
                 onChange={(event) => seek(Number(event.target.value))}
                 className="seek flex-1"

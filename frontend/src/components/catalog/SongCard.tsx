@@ -1,7 +1,7 @@
 import { FolderPlus, Heart, ListPlus, ListStart, Pause, Play } from 'lucide-react'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
 import { Artwork } from '@/components/ui/Artwork'
-import type { SongCard as SongCardData } from '@/data/catalogSource'
+import type { SongCard as SongCardData } from '@/types/catalog'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/format'
 import { toPlayerTrack } from '@/player/mapTrack'
@@ -37,6 +37,12 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
     selectTrack(toPlayerTrack(song), mappedQueue, true)
   }
 
+  const genreLabel =
+    song.genres && song.genres.length > 0
+      ? song.genres.map((genre) => genre.name).join(', ')
+      : song.genreName
+  const coverSeed = song.coverSeed || song.albumId || song.id
+
   return (
     <article
       className={cn(
@@ -45,7 +51,7 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
       )}
     >
       <div className="relative shrink-0">
-        <Artwork seed={song.coverSeed} className="h-14 w-14 rounded-xl" />
+        <Artwork seed={coverSeed} artworkUrl={song.artworkUrl} className="h-14 w-14 rounded-xl" />
         <button
           type="button"
           onClick={handlePlay}
@@ -71,11 +77,11 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
           <ArtistCredits
             artists={song.artists}
             fallbackName={song.artistName}
-            fallbackId={song.artistId}
+            fallbackId={song.artistId ?? undefined}
           />
         </p>
-        <p className="tabular mt-0.5 text-[11px] text-muted">
-          {song.genreName} · {formatTime(song.durationSeconds)}
+        <p className="tabular truncate mt-0.5 text-[11px] text-muted">
+          {genreLabel} · {formatTime(song.durationSeconds)}
         </p>
       </div>
 

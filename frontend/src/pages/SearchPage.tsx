@@ -1,20 +1,19 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { AlertCircle, Clock3, Search, Sparkles, X } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import axios from 'axios'
+import { AlertCircle, Clock3, RefreshCw, Search, Sparkles, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
+import { fetchGenres, searchCatalogApi } from '@/api/catalog'
+import { getErrorMessage } from '@/api/errors'
 import { AlbumCard } from '@/components/catalog/AlbumCard'
 import { ArtistCard } from '@/components/catalog/ArtistCard'
 import { PlaylistCard } from '@/components/catalog/PlaylistCard'
 import { SongRow } from '@/components/catalog/SongRow'
 import { Button } from '@/components/ui/Button'
 import { PageHeader, Section } from '@/components/ui/PageHeader'
-import {
-  listGenres,
-  PREVIEW_CATALOGUE_NOTE,
-  searchCatalogue,
-} from '@/data/catalogSource'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { cn } from '@/lib/cn'
 import { useLibraryStore } from '@/stores/libraryStore'
+import type { CatalogSearchResponse, Genre } from '@/types/catalog'
 
 type SearchTab = 'all' | 'songs' | 'albums' | 'artists' | 'playlists'
 
@@ -26,6 +25,14 @@ const TABS: Array<{ id: SearchTab; label: string }> = [
   { id: 'playlists', label: 'Playlists' },
 ]
 
+const EMPTY_RESULTS: CatalogSearchResponse = {
+  songs: [],
+  albums: [],
+  artists: [],
+  playlists: [],
+  genres: [],
+}
+
 const SUGGESTIONS = ['Nova Ell', 'Afterglow Maps', 'Night Drive', 'Violet Hour', 'Kite District']
 
 export function SearchPage() {
@@ -36,7 +43,16 @@ export function SearchPage() {
 
   const [inputQuery, setInputQuery] = useState(urlQuery)
   const debouncedQuery = useDebouncedValue(inputQuery, 200)
+
+  const [results, setResults] = useState<CatalogSearchResponse>(EMPTY_RESULTS)
+  const [searching, setSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [searchRetryTick, setSearchRetryTick] = useState(0)
+  const latestSearchSeq = useRef(0)
+
+  const [genres, setGenres] = useState<Genre[]>([])
+  const [genresLoading, setGenresLoading] = useState(true)
+  const [genresError, setGenresError] = useState<string | null>(null)
 
   const searchHistory = useLibraryStore((state) => state.searchHistory)
   const addSearchHistory = useLibraryStore((state) => state.addSearchHistory)
@@ -64,12 +80,86 @@ export function SearchPage() {
     setSearchParams(nextParams, { replace: true })
   }, [debouncedQuery, inputQuery, urlQuery, searchParams, setSearchParams])
 
-  const effectiveQuery = inputQuery || urlQuery
-  const isDebouncing = inputQuery.trim() !== debouncedQuery.trim()
-  const results = searchCatalogue(effectiveQuery)
-  const genres = listGenres()
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    setGenresLoading(true)
+    setGenresError(null)
 
+    void fetchGenres(controller.signal)
+      .then((data) => {
+        if (active) {
+          setGenres(data)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!active || axios.isCancel(err) || controller.signal.aborted) {
+          return
+        }
+        setGenresError(getErrorMessage(err))
+      })
+      .finally(() => {
+        if (active) {
+          setGenresLoading(false)
+        }
+      })
+
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [])
+
+  const trimmedActiveQuery = debouncedQuery.trim()
+
+  useEffect(() => {
+    if (!trimmedActiveQuery) {
+      latestSearchSeq.current += 1
+      setResults(EMPTY_RESULTS)
+      setSearching(false)
+      setSearchError(null)
+      return
+    }
+
+    const requestSeq = latestSearchSeq.current + 1
+    latestSearchSeq.current = requestSeq
+    const controller = new AbortController()
+    setSearching(true)
+    setSearchError(null)
+
+    void searchCatalogApi(trimmedActiveQuery, controller.signal)
+      .then((data) => {
+        if (requestSeq !== latestSearchSeq.current || controller.signal.aborted) {
+          return
+        }
+        setResults(data)
+      })
+      .catch((err: unknown) => {
+        if (
+          requestSeq !== latestSearchSeq.current ||
+          axios.isCancel(err) ||
+          controller.signal.aborted
+        ) {
+          return
+        }
+        setSearchError(getErrorMessage(err))
+      })
+      .finally(() => {
+        if (requestSeq === latestSearchSeq.current && !controller.signal.aborted) {
+          setSearching(false)
+        }
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [trimmedActiveQuery, searchRetryTick])
+
+  const effectiveQuery = inputQuery || urlQuery
   const hasQuery = effectiveQuery.trim().length > 0
+  const isDebouncing = inputQuery.trim() !== debouncedQuery.trim()
+  const isBusy = isDebouncing || searching
+
   const totalResults =
     results.songs.length +
     results.albums.length +
@@ -96,6 +186,7 @@ export function SearchPage() {
       addSearchHistory(trimmed)
     } else {
       nextParams.delete('q')
+      setResults(EMPTY_RESULTS)
     }
     setSearchParams(nextParams)
   }
@@ -117,8 +208,10 @@ export function SearchPage() {
         title={hasQuery ? `Results for "${effectiveQuery}"` : 'Search ZOLO'}
         description={
           hasQuery
-            ? `Found ${totalResults} matching item(s). ${PREVIEW_CATALOGUE_NOTE}`
-            : `Search songs, albums, artists, genres, and playlists. ${PREVIEW_CATALOGUE_NOTE}`
+            ? isBusy
+              ? 'Searching the published ZOLO catalogue...'
+              : `Found ${totalResults} matching item(s) across the ZOLO catalogue.`
+            : 'Search published songs, albums, artists, genres, and public playlists.'
         }
       />
 
@@ -187,22 +280,35 @@ export function SearchPage() {
       {searchError ? (
         <div
           role="alert"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/40 bg-danger/10 p-4 text-sm text-danger"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{searchError}</span>
           </div>
-          <Button variant="ghost" onClick={() => setSearchError(null)}>
-            Dismiss
+          <Button
+            variant="ghost"
+            onClick={() => setSearchRetryTick((tick) => tick + 1)}
+            className="gap-1.5"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Retry
           </Button>
         </div>
       ) : null}
 
-      {isDebouncing ? (
-        <p role="status" className="text-xs text-accent-soft">
-          Searching catalogue...
-        </p>
+      {isBusy ? (
+        <div role="status" aria-live="polite" className="space-y-3">
+          <p className="text-xs text-accent-soft">Searching catalogue...</p>
+          <div className="grid gap-2">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div
+                key={index}
+                className="h-14 animate-pulse rounded-xl border border-line bg-surface/70"
+              />
+            ))}
+          </div>
+        </div>
       ) : null}
 
       {!hasQuery ? (
@@ -261,24 +367,36 @@ export function SearchPage() {
           </Section>
 
           <Section title="Browse Genres">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {genres.map((genre) => (
-                <button
-                  key={genre.id}
-                  type="button"
-                  onClick={() => applySearch(genre.name)}
-                  className="lift rounded-2xl border border-line bg-surface p-4 text-left"
-                >
-                  <p className="font-display text-base font-semibold text-ink">{genre.name}</p>
-                  <p className="mt-1 text-xs text-muted">{genre.description}</p>
-                </button>
-              ))}
-            </div>
+            {genresLoading ? (
+              <p role="status" className="text-xs text-accent-soft">
+                Loading genres...
+              </p>
+            ) : genresError ? (
+              <p role="alert" className="text-xs text-danger">
+                {genresError}
+              </p>
+            ) : genres.length === 0 ? (
+              <p className="text-xs text-muted">No genres available yet.</p>
+            ) : (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {genres.map((genre) => (
+                  <button
+                    key={genre.id}
+                    type="button"
+                    onClick={() => applySearch(genre.name)}
+                    className="lift rounded-2xl border border-line bg-surface p-4 text-left"
+                  >
+                    <p className="font-display text-base font-semibold text-ink">{genre.name}</p>
+                    <p className="mt-1 text-xs text-muted">{genre.description ?? ''}</p>
+                  </button>
+                ))}
+              </div>
+            )}
           </Section>
         </div>
       ) : null}
 
-      {hasQuery && totalResults === 0 ? (
+      {hasQuery && !isBusy && !searchError && totalResults === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           <p className="text-base font-medium text-ink">No results matched "{effectiveQuery}".</p>
           <p className="mt-1 text-sm text-muted">
@@ -327,6 +445,8 @@ export function SearchPage() {
                 title={playlist.title}
                 description={playlist.description}
                 songIds={playlist.songIds}
+                tracks={playlist.tracks}
+                artworkUrl={playlist.artworkUrl}
                 isPublic={playlist.isPublic}
                 badge="ZOLO"
               />

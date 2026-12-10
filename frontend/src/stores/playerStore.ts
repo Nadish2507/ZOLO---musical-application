@@ -66,7 +66,7 @@ function shuffleItems<T>(items: T[], keepFirst?: T): T[] {
   const pool = keepFirst ? items.filter((item) => item !== keepFirst) : [...items]
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
+      ;[pool[i], pool[j]] = [pool[j]!, pool[i]!]
   }
   return keepFirst ? [keepFirst, ...pool] : pool
 }
@@ -198,7 +198,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const candidate = state.currentIndex + 1
       if (candidate >= state.queue.length) {
         if (fromEnded && state.repeat === 'off') {
-          set({ isPlaying: false, positionSeconds: 0, isBuffering: false })
+          set({
+            isPlaying: false,
+            positionSeconds: 0,
+            seekRequestId: state.seekRequestId + 1,
+            isBuffering: false,
+          })
           return
         }
         nextIndex = 0
@@ -420,7 +425,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       durationSeconds: 0,
     }),
 
-  syncTime: (seconds) => set({ positionSeconds: seconds }),
+  syncTime: (seconds) => {
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      set({ positionSeconds: seconds })
+    }
+  },
 
   syncDuration: (seconds) => {
     if (Number.isFinite(seconds) && seconds > 0) {
@@ -431,9 +440,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setBuffering: (buffering) => set({ isBuffering: buffering }),
 
   setAudioError: (message) =>
-    set({
-      audioError: message,
-      isPlaying: false,
-      isBuffering: false,
-    }),
+    set((state) =>
+      message === null
+        ? state.audioError === null
+          ? state
+          : { audioError: null }
+        : {
+          audioError: message,
+          isPlaying: false,
+          isBuffering: false,
+        },
+    ),
 }))

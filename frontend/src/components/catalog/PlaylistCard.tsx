@@ -4,12 +4,15 @@ import { Artwork } from '@/components/ui/Artwork'
 import { getSongCardById } from '@/data/catalogSource'
 import { toPlayerTrack } from '@/player/mapTrack'
 import { usePlayerStore } from '@/stores/playerStore'
+import type { SongCard } from '@/types/catalog'
 
 interface PlaylistCardProps {
   id: string
   title: string
-  description?: string
+  description?: string | null
   songIds: string[]
+  tracks?: SongCard[]
+  artworkUrl?: string | null
   isPublic?: boolean
   badge?: string
 }
@@ -19,6 +22,8 @@ export function PlaylistCard({
   title,
   description,
   songIds,
+  tracks,
+  artworkUrl,
   isPublic = true,
   badge,
 }: PlaylistCardProps) {
@@ -27,12 +32,15 @@ export function PlaylistCard({
   const handlePlay = (event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
-    const tracks = songIds
-      .map((songId) => getSongCardById(songId))
-      .filter((song): song is NonNullable<typeof song> => Boolean(song))
-      .map((song) => toPlayerTrack(song))
-    if (tracks.length > 0) {
-      playQueue(tracks, 0, false)
+    const sourceTracks =
+      tracks && tracks.length > 0
+        ? tracks
+        : songIds
+            .map((songId) => getSongCardById(songId))
+            .filter((song): song is NonNullable<typeof song> => Boolean(song))
+    const mapped = sourceTracks.map((song) => toPlayerTrack(song))
+    if (mapped.length > 0) {
+      playQueue(mapped, 0, false)
     }
   }
 
@@ -42,8 +50,8 @@ export function PlaylistCard({
       className="lift group flex flex-col rounded-2xl border border-line bg-surface p-3.5"
     >
       <div className="relative">
-        <Artwork seed={id} className="aspect-square h-auto w-full rounded-xl" />
-        {songIds.length > 0 ? (
+        <Artwork seed={id} artworkUrl={artworkUrl} className="aspect-square h-auto w-full rounded-xl" />
+        {songIds.length > 0 || (tracks && tracks.length > 0) ? (
           <button
             type="button"
             onClick={handlePlay}

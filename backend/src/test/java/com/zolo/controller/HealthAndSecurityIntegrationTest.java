@@ -1,7 +1,10 @@
 package com.zolo.controller;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,6 +14,8 @@ import com.zolo.entity.User;
 import com.zolo.repository.RoleRepository;
 import com.zolo.repository.UserRepository;
 import com.zolo.security.JwtService;
+import java.util.List;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -88,5 +93,40 @@ class HealthAndSecurityIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.service").value("zolo-admin"));
+    }
+
+    @Test
+    void permitsAnonymousGetCatalogEndpointsWhileProtectingWritesAndPrivateRoutes() throws Exception {
+        List<String> publicGetPaths = List.of(
+                "/api/songs",
+                "/api/songs/trending",
+                "/api/albums",
+                "/api/albums/afterglow-maps",
+                "/api/artists",
+                "/api/artists/nova-ell",
+                "/api/genres",
+                "/api/search?q=nova",
+                "/api/playlists/public",
+                "/api/catalog/overview"
+        );
+
+        for (String path : publicGetPaths) {
+            mockMvc.perform(get(path))
+                    .andExpect(status().is(Matchers.not(Matchers.isOneOf(401, 403))));
+        }
+
+        mockMvc.perform(post("/api/songs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Authentication is required."));
+        mockMvc.perform(put("/api/albums/afterglow-maps"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/artists/nova-ell"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/playlists"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/users/profile"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(put("/api/users/password"))
+                .andExpect(status().isUnauthorized());
     }
 }

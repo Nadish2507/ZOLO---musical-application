@@ -1,8 +1,10 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { cn } from '@/lib/cn'
 
 interface ArtworkProps {
   seed: string
+  artworkUrl?: string | null
+  alt?: string
   className?: string
   rounded?: string
 }
@@ -15,8 +17,22 @@ function hashSeed(seed: string): number {
   return hash
 }
 
-export function Artwork({ seed, className, rounded = 'rounded-xl' }: ArtworkProps) {
+export function Artwork({ seed, artworkUrl, alt = '', className, rounded = 'rounded-xl' }: ArtworkProps) {
   const reactId = useId().replace(/:/g, '')
+  const [imageError, setImageError] = useState(false)
+
+  if (artworkUrl && !imageError) {
+    return (
+      <img
+        src={artworkUrl}
+        alt={alt}
+        loading="lazy"
+        onError={() => setImageError(true)}
+        className={cn('shrink-0 bg-surface object-cover', rounded, className)}
+      />
+    )
+  }
+
   const hash = hashSeed(seed || 'zolo')
   const hue = 258 + (hash % 36)
   const gradientId = `cover-${reactId}`

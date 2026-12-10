@@ -1,8 +1,19 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { api } from '@/api/client'
 import { routes } from '@/app/router'
+import {
+  catalogueCounts,
+  listAlbums,
+  listAlbumsByRelease,
+  listArtists,
+  listGenres,
+  listPublicPlaylists,
+  listSongsByGenre,
+  spotlightSongs,
+} from '@/data/catalogSource'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -13,10 +24,50 @@ function renderAt(path: string) {
 }
 
 describe('ZOLO Phase 4 Player UI & AudioEngine', () => {
+  const originalAdapter = api.defaults.adapter
+
   beforeEach(() => {
     window.localStorage.clear()
     useLibraryStore.getState().resetLibrary()
     usePlayerStore.getState().clearQueue()
+    api.defaults.adapter = async (config) => {
+      const url = config.url ?? ''
+      if (url === '/catalog/overview') {
+        const counts = catalogueCounts()
+        return {
+          data: {
+            counts: {
+              songCount: counts.songs,
+              albumCount: counts.albums,
+              artistCount: counts.artists,
+              playlistCount: counts.playlists,
+              genreCount: listGenres().length,
+            },
+            trendingSongs: spotlightSongs(),
+            newReleases: listAlbumsByRelease(),
+            featuredAlbums: listAlbums(),
+            popularArtists: listArtists(),
+            recommendedPlaylists: listPublicPlaylists(),
+            genres: listGenres(),
+          },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        }
+      }
+      if (url === '/songs') {
+        const genre = (config.params as { genre?: string } | undefined)?.genre
+        return {
+          data: genre ? listSongsByGenre(genre) : spotlightSongs(),
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        }
+      }
+      return { data: [], status: 200, statusText: 'OK', headers: {}, config }
+    }
     usePlayerStore.setState({
       volume: 0.8,
       muted: false,
@@ -29,6 +80,10 @@ describe('ZOLO Phase 4 Player UI & AudioEngine', () => {
       fullscreenPlayerOpen: false,
       createPlaylistModalOpen: false,
     })
+  })
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter
   })
 
   it('plays a multi-artist track, renders artist links, and logs a unique history session', async () => {

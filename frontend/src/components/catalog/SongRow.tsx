@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { FolderPlus, Heart, ListPlus, ListStart, Pause, Play } from 'lucide-react'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
 import { Artwork } from '@/components/ui/Artwork'
-import type { SongCard as SongCardData } from '@/data/catalogSource'
+import type { SongCard as SongCardData } from '@/types/catalog'
 import { cn } from '@/lib/cn'
 import { formatTime } from '@/lib/format'
 import { toPlayerTrack } from '@/player/mapTrack'
@@ -12,7 +12,7 @@ import { useUiStore } from '@/stores/uiStore'
 
 interface SongRowProps {
   song: SongCardData
-  index?: number
+  index?: number | null
   contextQueue?: SongCardData[]
   showArtwork?: boolean
   trailing?: ReactNode
@@ -55,7 +55,7 @@ export function SongRow({
       )}
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
-        {index !== undefined ? (
+        {index != null ? (
           <button
             type="button"
             onClick={handlePlay}
@@ -87,7 +87,11 @@ export function SongRow({
         )}
 
         {showArtwork ? (
-          <Artwork seed={song.coverSeed} className="h-10 w-10 rounded-lg" />
+          <Artwork
+            seed={song.coverSeed || song.albumId || song.id}
+            artworkUrl={song.artworkUrl}
+            className="h-10 w-10 rounded-lg"
+          />
         ) : null}
 
         <div className="min-w-0 flex-1">
@@ -98,7 +102,7 @@ export function SongRow({
             <ArtistCredits
               artists={song.artists}
               fallbackName={song.artistName}
-              fallbackId={song.artistId}
+              fallbackId={song.artistId ?? undefined}
             />
           </p>
         </div>

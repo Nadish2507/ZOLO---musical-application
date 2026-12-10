@@ -1,6 +1,10 @@
 const DEMO_TONE_CACHE = new Map<string, string>()
+const DEMO_BLOB_URLS = new Set<string>()
 
-function encodeWavDataUri(samples: Int16Array, sampleRate: number): string {
+export const DEMO_SAMPLE_RATE = 22050
+export const DEMO_DURATION_SECONDS = 24
+
+function encodeWavBuffer(samples: Int16Array, sampleRate: number): ArrayBuffer {
   const numChannels = 1
   const bitsPerSample = 16
   const dataByteLength = samples.length * 2
@@ -33,6 +37,10 @@ function encodeWavDataUri(samples: Int16Array, sampleRate: number): string {
     offset += 2
   }
 
+  return buffer
+}
+
+function encodeBufferAsDataUri(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer)
   let binary = ''
   const chunkSize = 0x8000
@@ -51,8 +59,8 @@ function hashSeed(seed: string): number {
 }
 
 /**
- * Generates a short, clearly labelled audible synth chord test tone for offline
- * preview playback until Spring Boot signed media URLs are connected.
+ * Generates a continuous multi-bar synth chord progression WAV URL for offline
+ * preview playback until Spring Boot signed media streaming is connected.
  */
 export function getDemoAudioUrl(trackId: string): string {
   const cached = DEMO_TONE_CACHE.get(trackId)
@@ -60,28 +68,58 @@ export function getDemoAudioUrl(trackId: string): string {
     return cached
   }
 
-  const sampleRate = 8000
-  const durationSeconds = 4
+  const sampleRate = DEMO_SAMPLE_RATE
+  const durationSeconds = DEMO_DURATION_SECONDS
   const totalSamples = sampleRate * durationSeconds
   const samples = new Int16Array(totalSamples)
 
-  const scaleFrequencies = [220, 246.94, 261.63, 293.66, 329.63, 392.0]
-  const rootFreq = scaleFrequencies[hashSeed(trackId) % scaleFrequencies.length] ?? 261.63
-  const fifthFreq = rootFreq * 1.5
+  const scaleRoots = [220, 246.94, 261.63, 293.66, 329.63, 392.0]
+  const baseFreq = scaleRoots[hashSeed(trackId) % scaleRoots.length] ?? 261.63
+  const progressionMultipliers = [1, 1.12246, 1.25992, 1.49831]
+  const barSeconds = 4
 
   for (let i = 0; i < totalSamples; i += 1) {
     const t = i / sampleRate
-    const fadeIn = Math.min(1, t / 0.15)
-    const fadeOut = Math.min(1, (durationSeconds - t) / 0.25)
-    const pulse = 0.75 + 0.25 * Math.sin(2 * Math.PI * 1.2 * t)
-    const envelope = fadeIn * fadeOut * pulse * 0.22
+    const barIndex = Math.floor(t / barSeconds) % progressionMultipliers.length
+    const barOffset = t % barSeconds
+    const rootFreq = baseFreq * (progressionMultipliers[barIndex] ?? 1)
+    const thirdFreq = rootFreq * 1.25
+    const fifthFreq = rootFreq * 1.5
+
+    const trackFadeIn = Math.min(1, t / 0.12)
+    const trackFadeOut = Math.min(1, (durationSeconds - t) / 0.4)
+    const barCrossfade = Math.min(1, barOffset / 0.08) * Math.min(1, (barSeconds - barOffset) / 0.08)
+    const groove = 0.8 + 0.2 * Math.sin(2 * Math.PI * 0.5 * t)
+    const envelope = trackFadeIn * trackFadeOut * barCrossfade * groove * 0.2
+
     const wave =
-      0.65 * Math.sin(2 * Math.PI * rootFreq * t) +
-      0.35 * Math.sin(2 * Math.PI * fifthFreq * t)
+      0.5 * Math.sin(2 * Math.PI * rootFreq * t) +
+      0.28 * Math.sin(2 * Math.PI * thirdFreq * t) +
+      0.22 * Math.sin(2 * Math.PI * fifthFreq * t)
+
     samples[i] = Math.round(wave * envelope * 32767)
   }
 
-  const uri = encodeWavDataUri(samples, sampleRate)
-  DEMO_TONE_CACHE.set(trackId, uri)
-  return uri
+  const buffer = encodeWavBuffer(samples, sampleRate)
+  let url: string
+  if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    url = URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }))
+    DEMO_BLOB_URLS.add(url)
+  } else {
+    url = encodeBufferAsDataUri(buffer)
+  }
+
+  DEMO_TONE_CACHE.set(trackId, url)
+  return url
+}
+
+/** Releases cached Blob URLs (primarily for test cleanup). */
+export function clearDemoAudioCache(): void {
+  if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+    for (const url of DEMO_BLOB_URLS) {
+      URL.revokeObjectURL(url)
+    }
+  }
+  DEMO_BLOB_URLS.clear()
+  DEMO_TONE_CACHE.clear()
 }

@@ -6,17 +6,19 @@ export interface TrackArtistCredit {
   id: string
   name: string
   role: CreditRole
+  displayOrder?: number
 }
 
 export interface PlayerTrack {
   id: string
   title: string
   artistName: string
-  artistId: string
+  artistId?: string
   artists?: TrackArtistCredit[]
-  albumId: string
+  albumId: string | null
   albumTitle?: string
   coverSeed: string
+  artworkUrl?: string | null
   durationSeconds: number
   audioUrl?: string
   isDemoAudio?: boolean

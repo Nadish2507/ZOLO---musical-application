@@ -186,8 +186,8 @@ export function PlayBar() {
               aria-label="Playback progress"
               min={0}
               max={effectiveDuration || 100}
-              step={0.5}
-              value={Math.min(positionSeconds, effectiveDuration || 100)}
+              step={0.1}
+              value={effectiveDuration > 0 ? Math.min(positionSeconds, effectiveDuration) : 0}
               disabled={!currentTrack?.audioUrl}
               onChange={(event) => seek(Number(event.target.value))}
               className="seek"

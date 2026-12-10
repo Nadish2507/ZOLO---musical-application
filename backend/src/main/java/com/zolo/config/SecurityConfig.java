@@ -84,6 +84,18 @@ public class SecurityConfig {
                                 "/api/auth/refresh",
                                 "/api/auth/logout"
                         ).permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/songs/**",
+                                "/api/albums/**",
+                                "/api/artists/**",
+                                "/api/genres/**",
+                                "/api/search",
+                                "/api/search/**",
+                                "/api/playlists/public",
+                                "/api/playlists/public/**",
+                                "/api/catalog/**"
+                        ).permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )

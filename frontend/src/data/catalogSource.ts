@@ -1,29 +1,15 @@
 import { albums, artists, genres, playlists, songs, spotlightSongIds } from '@/sample/catalog'
-import type { Album, Artist, CreditRole, Genre, Playlist, Song } from '@/types/catalog'
+import type {
+  Album,
+  Artist,
+  Genre,
+  Playlist,
+  Song,
+  SongArtistCredit,
+  SongCard,
+} from '@/types/catalog'
 
-export const PREVIEW_CATALOGUE_NOTE =
-  'Preview catalogue. These titles are design samples until the ZOLO API is connected.'
-
-export interface SongArtistCredit {
-  id: string
-  name: string
-  role: CreditRole
-}
-
-export interface SongCard {
-  id: string
-  title: string
-  artistName: string
-  artistId: string
-  artists: SongArtistCredit[]
-  albumId: string
-  albumTitle: string
-  durationSeconds: number
-  explicitContent: boolean
-  coverSeed: string
-  genreName: string
-  trackNumber: number
-}
+export type { SongCard, SongArtistCredit }
 
 export interface SearchGroups {
   songs: SongCard[]
@@ -58,7 +44,10 @@ export function listPlaylists(): Playlist[] {
   return playlists
 }
 
-export function artistName(id: string): string {
+export function artistName(id: string | null | undefined): string {
+  if (!id) {
+    return 'Unknown artist'
+  }
   return artistsById.get(id)?.name ?? 'Unknown artist'
 }
 
@@ -89,15 +78,16 @@ export function presentSong(song: Song): SongCard {
     id: song.id,
     title: song.title,
     artistName: formatCredits(song),
-    artistId: primary?.artistId ?? song.credits[0]?.artistId ?? '',
+    artistId: primary?.artistId ?? song.credits[0]?.artistId ?? null,
     artists: creditList,
     albumId: song.albumId,
-    albumTitle: albumsById.get(song.albumId)?.title ?? 'Single',
+    albumTitle: (song.albumId ? albumsById.get(song.albumId)?.title : null) ?? 'Single',
     durationSeconds: song.durationSeconds,
     explicitContent: song.explicitContent,
-    coverSeed: song.albumId,
-    genreName: genresById.get(song.genreId)?.name ?? 'Music',
-    trackNumber: song.trackNumber,
+    coverSeed: song.albumId ?? song.id,
+    genreName: (song.genreId ? genresById.get(song.genreId)?.name : null) ?? 'Music',
+    genreId: song.genreId ?? null,
+    trackNumber: song.trackNumber ?? null,
   }
 }
 
@@ -128,11 +118,18 @@ export function getAlbumPage(id: string) {
   }
   const tracks = songs
     .filter((song) => song.albumId === id)
-    .sort((a, b) => a.trackNumber - b.trackNumber)
+    .sort((a, b) => (a.trackNumber ?? 0) - (b.trackNumber ?? 0))
     .map(presentSong)
+  if (album.artistId) {
+    return {
+      album,
+      artist: artistsById.get(album.artistId) ?? null,
+      tracks,
+    }
+  }
   return {
     album,
-    artist: artistsById.get(album.artistId) ?? null,
+    artist: null,
     tracks,
   }
 }
@@ -145,7 +142,9 @@ export function getArtistPage(id: string) {
   const credited = songs.filter((song) => song.credits.some((credit) => credit.artistId === id))
   const ownAlbums = albums.filter((album) => album.artistId === id)
   const related = new Set<string>()
-  const genreIds = new Set(credited.map((song) => song.genreId))
+  const genreIds = new Set(
+    credited.map((song) => song.genreId).filter((genreId): genreId is string => Boolean(genreId)),
+  )
   for (const song of credited) {
     for (const credit of song.credits) {
       if (credit.artistId !== id) {
@@ -155,7 +154,7 @@ export function getArtistPage(id: string) {
   }
   if (related.size < 4) {
     for (const song of songs) {
-      if (genreIds.has(song.genreId)) {
+      if (song.genreId && genreIds.has(song.genreId)) {
         for (const credit of song.credits) {
           if (credit.artistId !== id) {
             related.add(credit.artistId)
@@ -192,8 +191,11 @@ export function getSongCardById(id: string): SongCard | null {
   return song ? presentSong(song) : null
 }
 
+export const PREVIEW_CATALOGUE_NOTE =
+  'Preview catalogue. These titles are design samples until the ZOLO API is connected.'
+
 export function listAlbumsByRelease(): Album[] {
-  return [...albums].sort((a, b) => b.releaseYear - a.releaseYear)
+  return [...albums].sort((a, b) => (b.releaseYear ?? 0) - (a.releaseYear ?? 0))
 }
 
 export function listSongsByGenre(genreId: string): SongCard[] {
@@ -224,7 +226,8 @@ export function searchCatalogue(raw: string): SearchGroups {
     artists: artists.filter((artist) => artist.name.toLowerCase().includes(query)),
     genres: genres.filter(
       (genre) =>
-        genre.name.toLowerCase().includes(query) || genre.description.toLowerCase().includes(query),
+        genre.name.toLowerCase().includes(query) ||
+        (genre.description ?? '').toLowerCase().includes(query),
     ),
     playlists: playlists.filter((playlist) => {
       const haystack = `${playlist.title} ${playlist.description}`.toLowerCase()
