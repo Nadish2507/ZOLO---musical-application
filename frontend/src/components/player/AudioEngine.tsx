@@ -1,4 +1,8 @@
 import { useEffect, useRef } from 'react'
+import axios from 'axios'
+import { createStreamSession, resolveStreamEndpointUrl } from '@/api/catalog'
+import { getErrorMessage } from '@/api/errors'
+import { useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
@@ -43,6 +47,11 @@ export function AudioEngine() {
   const lastSeekIdRef = useRef<number>(usePlayerStore.getState().seekRequestId)
   const pendingSeekRef = useRef<number | null>(null)
   const playRequestSeqRef = useRef<number>(0)
+  const streamResolveSeqRef = useRef<number>(0)
+  const streamAbortRef = useRef<AbortController | null>(null)
+  const resolvedStreamRef = useRef<{ trackId: string; src: string; expiresAtMs: number } | null>(
+    null,
+  )
 
   const currentTrack = usePlayerStore((state) => state.queue[state.currentIndex] ?? null)
   const currentSessionId = usePlayerStore((state) => state.currentSessionId)
@@ -61,12 +70,23 @@ export function AudioEngine() {
   const next = usePlayerStore((state) => state.next)
   const previous = usePlayerStore((state) => state.previous)
 
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const authInitialized = useAuthStore((state) => state.hasInitialized)
   const autoplayNext = useLibraryStore((state) => state.settings.autoplayNext)
   const recordHistory = useLibraryStore((state) => state.recordHistory)
   const sleepTimerEndsAt = useUiStore((state) => state.sleepTimerEndsAt)
   const setSleepTimer = useUiStore((state) => state.setSleepTimer)
 
+  const abortStreamResolution = () => {
+    streamResolveSeqRef.current += 1
+    if (streamAbortRef.current) {
+      streamAbortRef.current.abort()
+      streamAbortRef.current = null
+    }
+  }
+
   const clearAudioSource = (audio: HTMLAudioElement) => {
+    abortStreamResolution()
     const hasLoadedState =
       loadedSrcRef.current !== null || audio.hasAttribute('src') || !audio.paused
     playRequestSeqRef.current += 1
@@ -114,10 +134,11 @@ export function AudioEngine() {
     }
     lastSeekIdRef.current = seekRequestId
     const targetTime = usePlayerStore.getState().positionSeconds
-    if (audio.readyState >= 1) {
+    if (loadedSrcRef.current && audio.readyState >= 1) {
       try {
         audio.currentTime = targetTime
-        pendingSeekRef.current = null
+        pendingSeekRef.current =
+          Math.abs(audio.currentTime - targetTime) > 1.5 ? targetTime : null
       } catch {
         pendingSeekRef.current = targetTime
       }
@@ -133,12 +154,134 @@ export function AudioEngine() {
       return
     }
 
-    if (!currentTrack || !currentTrack.audioUrl) {
+    if (!currentTrack || (!currentTrack.audioUrl && !currentTrack.hasAudio)) {
+      resolvedStreamRef.current = null
       clearAudioSource(audio)
       return
     }
 
-    const sourceChanged = loadedSrcRef.current !== currentTrack.audioUrl
+    const cachedStream =
+      resolvedStreamRef.current &&
+      resolvedStreamRef.current.trackId === currentTrack.id &&
+      resolvedStreamRef.current.expiresAtMs > Date.now()
+        ? resolvedStreamRef.current.src
+        : null
+    const effectiveSrc = currentTrack.audioUrl ?? cachedStream
+
+    if (!effectiveSrc && currentTrack.hasAudio) {
+      if (loadedSrcRef.current !== null) {
+        if (!audio.paused) {
+          audio.pause()
+        }
+        wasPlayingRef.current = false
+        loadedSrcRef.current = null
+        audio.removeAttribute('src')
+        audio.load()
+      }
+
+      if (!isPlaying) {
+        abortStreamResolution()
+        setBuffering(false)
+        return
+      }
+
+      if (authInitialized && !isAuthenticated) {
+        abortStreamResolution()
+        setBuffering(false)
+        pause()
+        setAudioError('Sign in to stream uploaded audio tracks.')
+        return
+      }
+
+      abortStreamResolution()
+      const controller = new AbortController()
+      streamAbortRef.current = controller
+      const resolveSeq = streamResolveSeqRef.current
+      const expectedTrackId = currentTrack.id
+      const expectedTrackTitle = currentTrack.title
+      setBuffering(true)
+
+      void createStreamSession(expectedTrackId, controller.signal)
+        .then((session) => {
+          if (streamResolveSeqRef.current !== resolveSeq || controller.signal.aborted) {
+            return
+          }
+          streamAbortRef.current = null
+          const latestState = usePlayerStore.getState()
+          const latestTrack = latestState.queue[latestState.currentIndex] ?? null
+          if (!latestTrack || latestTrack.id !== expectedTrackId) {
+            return
+          }
+          const resolvedUrl = resolveStreamEndpointUrl(session.streamUrl)
+          const ttlSeconds = Number.isFinite(session.expiresInSeconds) ? session.expiresInSeconds : 300
+          resolvedStreamRef.current = {
+            trackId: expectedTrackId,
+            src: resolvedUrl,
+            expiresAtMs: Date.now() + Math.max(10, ttlSeconds - 15) * 1000,
+          }
+
+          if (!latestState.isPlaying) {
+            setBuffering(false)
+            return
+          }
+
+          playRequestSeqRef.current += 1
+          loadedSrcRef.current = resolvedUrl
+          loadedSessionIdRef.current = latestState.currentSessionId
+          pendingSeekRef.current = latestState.positionSeconds > 0 ? latestState.positionSeconds : null
+          audio.src = resolvedUrl
+          audio.load()
+
+          wasPlayingRef.current = true
+          const playSeq = ++playRequestSeqRef.current
+          const playPromise = audio.play()
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch((error: unknown) => {
+              if (
+                playRequestSeqRef.current !== playSeq ||
+                loadedSrcRef.current !== resolvedUrl
+              ) {
+                return
+              }
+              if (error instanceof DOMException && error.name === 'AbortError') {
+                return
+              }
+              wasPlayingRef.current = false
+              setBuffering(false)
+              setAudioError(describePlayRejection(error, expectedTrackTitle))
+            })
+          }
+        })
+        .catch((error: unknown) => {
+          if (
+            streamResolveSeqRef.current !== resolveSeq ||
+            axios.isCancel(error) ||
+            controller.signal.aborted
+          ) {
+            return
+          }
+          streamAbortRef.current = null
+          wasPlayingRef.current = false
+          setBuffering(false)
+          pause()
+          setAudioError(getErrorMessage(error))
+        })
+
+      return () => {
+        if (streamAbortRef.current === controller) {
+          controller.abort()
+          streamAbortRef.current = null
+        }
+      }
+    }
+
+    abortStreamResolution()
+    if (!effectiveSrc) {
+      clearAudioSource(audio)
+      return
+    }
+
+    const sourceChanged = loadedSrcRef.current !== effectiveSrc
     const sessionChanged = Boolean(
       currentSessionId && loadedSessionIdRef.current !== currentSessionId,
     )
@@ -149,10 +292,10 @@ export function AudioEngine() {
         audio.pause()
       }
       wasPlayingRef.current = false
-      loadedSrcRef.current = currentTrack.audioUrl
+      loadedSrcRef.current = effectiveSrc
       loadedSessionIdRef.current = currentSessionId
       pendingSeekRef.current = null
-      audio.src = currentTrack.audioUrl
+      audio.src = effectiveSrc
       audio.load()
     } else if (sessionChanged) {
       loadedSessionIdRef.current = currentSessionId
@@ -179,7 +322,7 @@ export function AudioEngine() {
 
       wasPlayingRef.current = true
       const requestSeq = ++playRequestSeqRef.current
-      const expectedSrc = currentTrack.audioUrl
+      const expectedSrc = effectiveSrc
       const playPromise = audio.play()
       if (playPromise && typeof playPromise.catch === 'function') {
         playPromise.catch((error: unknown) => {
@@ -206,9 +349,14 @@ export function AudioEngine() {
   }, [
     currentTrack?.id,
     currentTrack?.audioUrl,
+    currentTrack?.hasAudio,
     currentTrack?.title,
     currentSessionId,
     isPlaying,
+    isAuthenticated,
+    authInitialized,
+    pause,
+    setBuffering,
     setAudioError,
   ])
 
@@ -217,7 +365,7 @@ export function AudioEngine() {
     if (
       isPlaying &&
       currentTrack &&
-      currentTrack.audioUrl &&
+      (currentTrack.audioUrl || currentTrack.hasAudio) &&
       currentSessionId &&
       recordedSessionRef.current !== currentSessionId
     ) {
@@ -306,9 +454,16 @@ export function AudioEngine() {
         }
       }}
       onTimeUpdate={(event) => {
+        if (!loadedSrcRef.current || pendingSeekRef.current !== null || event.currentTarget.seeking) {
+          return
+        }
+        syncTime(event.currentTarget.currentTime)
+      }}
+      onSeeked={(event) => {
         if (!loadedSrcRef.current) {
           return
         }
+        setBuffering(false)
         syncTime(event.currentTarget.currentTime)
       }}
       onWaiting={() => {
@@ -359,10 +514,14 @@ export function AudioEngine() {
         next(true)
       }}
       onError={(event) => {
-        if (!loadedSrcRef.current || !currentTrack?.audioUrl) {
+        if (!loadedSrcRef.current || (!currentTrack?.audioUrl && !currentTrack?.hasAudio)) {
           return
         }
+        if (resolvedStreamRef.current?.trackId === currentTrack?.id) {
+          resolvedStreamRef.current = null
+        }
         wasPlayingRef.current = false
+        setBuffering(false)
         setAudioError(describeMediaError(event.currentTarget.error, currentTrack.title))
       }}
     />

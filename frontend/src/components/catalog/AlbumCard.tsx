@@ -1,9 +1,10 @@
+import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { Artwork } from '@/components/ui/Artwork'
 import { artistName } from '@/data/catalogSource'
 import type { Album } from '@/types/catalog'
 
-export function AlbumCard({ album }: { album: Album }) {
+export const AlbumCard = memo(function AlbumCard({ album }: { album: Album }) {
   const displayArtist = album.artistName ?? artistName(album.artistId)
   const metaSuffix = album.releaseYear ? ` · ${album.releaseYear}` : ''
 
@@ -24,4 +25,4 @@ export function AlbumCard({ album }: { album: Album }) {
       </p>
     </Link>
   )
-}
+})

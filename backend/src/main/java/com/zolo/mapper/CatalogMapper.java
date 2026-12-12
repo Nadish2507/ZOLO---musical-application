@@ -120,7 +120,8 @@ public class CatalogMapper {
                 meta.artworkUrl(),
                 meta.coverSeed(),
                 song.getReleaseDate(),
-                song.getPlayCount()
+                song.getPlayCount(),
+                hasText(song.getAudioStorageKey())
         );
     }
 
@@ -144,7 +145,8 @@ public class CatalogMapper {
                 meta.primaryGenreName(),
                 meta.genres(),
                 song.getTrackNumber(),
-                song.getPlayCount()
+                song.getPlayCount(),
+                hasText(song.getAudioStorageKey())
         );
     }
 

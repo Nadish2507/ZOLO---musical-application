@@ -85,6 +85,12 @@ public class SecurityConfig {
                                 "/api/auth/logout"
                         ).permitAll()
                         .requestMatchers(
+                                "/api/audio/**",
+                                "/api/songs/*/stream",
+                                "/api/songs/*/stream/**",
+                                "/api/songs/*/stream-session"
+                        ).authenticated()
+                        .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/songs/**",
                                 "/api/albums/**",
@@ -108,8 +114,9 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOrigins(corsProperties.originList());
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "Range"));
+        config.setExposedHeaders(List.of("Accept-Ranges", "Content-Range", "Content-Length", "Content-Type"));
         config.setAllowCredentials(true);
         config.setMaxAge(3600L);
 

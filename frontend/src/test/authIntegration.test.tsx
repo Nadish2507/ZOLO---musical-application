@@ -63,10 +63,12 @@ describe('Phase 9A Authentication Integration', () => {
     api.defaults.adapter = originalAdapter
   })
 
-  it('logs in via LoginPage, keeps tokens only in memory, and navigates home', async () => {
+  it('logs in via LoginPage with email, keeps tokens only in memory, and navigates home', async () => {
     const user = userEvent.setup({ delay: null })
+    let sentPayload: unknown = null
     const adapterSpy = vi.fn<AxiosAdapter>(async (config) => {
       if (config.url === '/auth/login') {
+        sentPayload = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
         return {
           data: { accessToken: 'access-jwt-login', user: USER_ACCOUNT },
           status: 200,
@@ -81,19 +83,50 @@ describe('Phase 9A Authentication Integration', () => {
 
     renderAt('/login')
 
-    await user.type(await screen.findByLabelText(/^email$/i), 'listener@zolo.app')
+    await user.type(await screen.findByLabelText(/^username or email$/i), 'listener@zolo.app')
     await user.type(screen.getByLabelText(/^password$/i), 'StrongPass123')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
     expect(
       await screen.findByRole('heading', { name: /your sound\. your world\./i }),
     ).toBeInTheDocument()
+    expect(sentPayload).toEqual({ identifier: 'listener@zolo.app', password: 'StrongPass123' })
     expect(useAuthStore.getState().accessToken).toBe('access-jwt-login')
     expect(useAuthStore.getState().user).toEqual(USER_ACCOUNT)
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
     expect(window.localStorage.getItem('zolo.auth')).toBeNull()
     expect(JSON.stringify(window.localStorage)).not.toContain('access-jwt-login')
     expect(JSON.stringify(window.sessionStorage)).not.toContain('access-jwt-login')
+  })
+
+  it('logs in via LoginPage with username identifier seamlessly', async () => {
+    const user = userEvent.setup({ delay: null })
+    let sentPayload: unknown = null
+    api.defaults.adapter = vi.fn<AxiosAdapter>(async (config) => {
+      if (config.url === '/auth/login') {
+        sentPayload = typeof config.data === 'string' ? JSON.parse(config.data) : config.data
+        return {
+          data: { accessToken: 'access-jwt-username', user: USER_ACCOUNT },
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        }
+      }
+      throw new Error(`Unexpected request: ${config.url}`)
+    })
+
+    renderAt('/login')
+    await user.type(await screen.findByLabelText(/^username or email$/i), 'zolo_listener')
+    await user.type(screen.getByLabelText(/^password$/i), 'StrongPass123')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+
+    expect(
+      await screen.findByRole('heading', { name: /your sound\. your world\./i }),
+    ).toBeInTheDocument()
+    expect(sentPayload).toEqual({ identifier: 'zolo_listener', password: 'StrongPass123' })
+    expect(useAuthStore.getState().accessToken).toBe('access-jwt-username')
+    expect(useAuthStore.getState().user).toEqual(USER_ACCOUNT)
   })
 
   it('displays server 401 message on failed login without establishing a session', async () => {
@@ -104,16 +137,18 @@ describe('Phase 9A Authentication Integration', () => {
         statusText: 'Unauthorized',
         headers: {},
         config,
-        data: { message: 'Invalid email or password.' },
+        data: { message: 'Invalid username/email or password.' },
       })
     }
 
     renderAt('/login')
-    await user.type(await screen.findByLabelText(/^email$/i), 'listener@zolo.app')
+    await user.type(await screen.findByLabelText(/^username or email$/i), 'zolo_listener')
     await user.type(screen.getByLabelText(/^password$/i), 'WrongPass123')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Invalid username/email or password.',
+    )
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
     expect(useAuthStore.getState().accessToken).toBeNull()
   })

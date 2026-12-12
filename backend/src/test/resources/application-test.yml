@@ -25,3 +25,11 @@ zolo:
     cookie-same-site: Lax
   cors:
     allowed-origins: http://localhost:5173
+  storage:
+    provider: cloudinary
+    cloud-name: zolo-test-cloud
+    api-key: zolo-test-key
+    api-secret: zolo-test-secret
+    upload-folder: zolo/test-audio
+    signed-url-ttl-seconds: 300
+    max-file-size-bytes: 52428800

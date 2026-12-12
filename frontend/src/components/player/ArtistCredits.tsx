@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, memo } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/cn'
 import type { TrackArtistCredit } from '@/player/types'
@@ -11,7 +11,7 @@ interface ArtistCreditsProps {
   onNavigate?: () => void
 }
 
-export function ArtistCredits({
+export const ArtistCredits = memo(function ArtistCredits({
   artists,
   fallbackName,
   fallbackId,
@@ -70,4 +70,4 @@ export function ArtistCredits({
       ) : null}
     </span>
   )
-}
+})

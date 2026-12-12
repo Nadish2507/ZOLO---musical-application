@@ -22,7 +22,27 @@ export function toPlayerTrack(card: SongCard, signedAudioUrl?: string): PlayerTr
       artworkUrl: card.artworkUrl ?? null,
       durationSeconds: card.durationSeconds,
       audioUrl: signedAudioUrl,
+      hasAudio: true,
       isDemoAudio: false,
+      audioLabel: 'Streaming audio',
+    }
+  }
+
+  if (card.hasAudio) {
+    return {
+      id: card.id,
+      title: card.title,
+      artistName: card.artistName,
+      artistId,
+      artists: orderedArtists,
+      albumId: card.albumId ?? null,
+      albumTitle: card.albumTitle || 'Single',
+      coverSeed,
+      artworkUrl: card.artworkUrl ?? null,
+      durationSeconds: card.durationSeconds,
+      hasAudio: true,
+      isDemoAudio: false,
+      audioLabel: 'Streaming audio',
     }
   }
 
@@ -38,6 +58,7 @@ export function toPlayerTrack(card: SongCard, signedAudioUrl?: string): PlayerTr
     artworkUrl: card.artworkUrl ?? null,
     durationSeconds: card.durationSeconds,
     audioUrl: getDemoAudioUrl(card.id),
+    hasAudio: false,
     isDemoAudio: true,
     audioLabel: 'Demo test tone',
   }

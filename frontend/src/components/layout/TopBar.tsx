@@ -1,36 +1,75 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { memo, useEffect, type FormEvent } from 'react'
 import { ChevronLeft, ChevronRight, LogOut, Menu, Search, UserRound, X } from 'lucide-react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
 import { useAuthStore } from '@/stores/authStore'
+import { useSearchStore } from '@/stores/searchStore'
 import { useUiStore } from '@/stores/uiStore'
 
-export function TopBar() {
+const GlobalSearchBar = memo(function GlobalSearchBar() {
   const navigate = useNavigate()
   const location = useLocation()
-  const [searchParams] = useSearchParams()
-  const user = useAuthStore((state) => state.user)
-  const logout = useAuthStore((state) => state.logout)
-  const toggleMobileNav = useUiStore((state) => state.toggleMobileNav)
-
-  const urlQuery = location.pathname === '/search' ? (searchParams.get('q') ?? '') : ''
-  const [query, setQuery] = useState(urlQuery)
+  const query = useSearchStore((state) => state.query)
+  const setQuery = useSearchStore((state) => state.setQuery)
+  const submitQuery = useSearchStore((state) => state.submitQuery)
+  const clearQuery = useSearchStore((state) => state.clearQuery)
 
   useEffect(() => {
-    if (location.pathname === '/search') {
-      setQuery(urlQuery)
+    if (location.pathname !== '/search') {
+      useSearchStore.getState().setQuery('')
+      return
     }
-  }, [location.pathname, urlQuery])
-
-  const submitSearch = (value: string) => {
-    const trimmed = value.trim()
-    navigate(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search')
-  }
+    const urlQuery = new URLSearchParams(location.search).get('q') ?? ''
+    useSearchStore.getState().setQuery(urlQuery)
+    // Only reset/hydrate on initial header mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault()
-    submitSearch(query)
+    const trimmed = query.trim()
+    submitQuery(query)
+    navigate(trimmed ? `/search?q=${encodeURIComponent(trimmed)}` : '/search')
   }
+
+  return (
+    <form onSubmit={handleSubmit} role="search" className="relative min-w-0 flex-1 max-w-xl">
+      <Search
+        className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted"
+        aria-hidden="true"
+      />
+      <input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Search songs, albums, artists, playlists..."
+        aria-label="Global music search"
+        className="h-10 w-full rounded-full border border-line bg-surface pr-9 pl-10 text-sm text-ink outline-none transition placeholder:text-muted focus:border-accent focus:bg-raised"
+      />
+      {query ? (
+        <button
+          type="button"
+          onClick={() => {
+            clearQuery()
+            if (location.pathname === '/search') {
+              navigate('/search', { replace: true })
+            }
+          }}
+          aria-label="Clear search"
+          className="absolute top-1/2 right-2.5 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-muted hover:text-ink"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      ) : null}
+    </form>
+  )
+})
+
+export const TopBar = memo(function TopBar() {
+  const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const logout = useAuthStore((state) => state.logout)
+  const toggleMobileNav = useUiStore((state) => state.toggleMobileNav)
 
   return (
     <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur-md sm:px-6">
@@ -67,41 +106,7 @@ export function TopBar() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} role="search" className="relative min-w-0 flex-1 max-w-xl">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => {
-              const nextValue = event.target.value
-              setQuery(nextValue)
-              if (location.pathname === '/search') {
-                submitSearch(nextValue)
-              }
-            }}
-            placeholder="Search songs, albums, artists, playlists..."
-            aria-label="Global music search"
-            className="h-10 w-full rounded-full border border-line bg-surface pr-9 pl-10 text-sm text-ink outline-none transition placeholder:text-muted focus:border-accent focus:bg-raised"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('')
-                if (location.pathname === '/search') {
-                  navigate('/search')
-                }
-              }}
-              aria-label="Clear search"
-              className="absolute top-1/2 right-2.5 grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full text-muted hover:text-ink"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          ) : null}
-        </form>
+        <GlobalSearchBar />
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
@@ -145,4 +150,4 @@ export function TopBar() {
       </div>
     </header>
   )
-}
+})

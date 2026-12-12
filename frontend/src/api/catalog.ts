@@ -1,5 +1,5 @@
 import type { AxiosRequestConfig } from 'axios'
-import { api } from '@/api/client'
+import { api, resolveApiBaseUrl } from '@/api/client'
 import type {
   Album,
   AlbumDetailResponse,
@@ -12,6 +12,7 @@ import type {
   Playlist,
   SongCard,
   SongSummary,
+  StreamSessionResponse,
 } from '@/types/catalog'
 
 function withSignal(signal?: AbortSignal): AxiosRequestConfig | undefined {
@@ -94,6 +95,7 @@ export function normalizeSongCard(raw: SongCard): SongCard {
     trackNumber: raw.trackNumber ?? null,
     releaseDate: raw.releaseDate ?? null,
     playCount: raw.playCount ?? 0,
+    hasAudio: Boolean(raw.hasAudio),
   }
 }
 
@@ -106,6 +108,7 @@ export function normalizeSongSummary(raw: SongSummary): SongSummary {
     trackNumber: raw.trackNumber ?? null,
     releaseDate: raw.releaseDate ?? null,
     playCount: raw.playCount ?? 0,
+    hasAudio: Boolean(raw.hasAudio),
   }
 }
 
@@ -288,6 +291,32 @@ export async function searchCatalogApi(
     playlists: Array.isArray(data.playlists) ? data.playlists.map(normalizePlaylist) : [],
     genres: Array.isArray(data.genres) ? data.genres.map(normalizeGenre) : [],
   }
+}
+
+export async function createStreamSession(
+  songId: string,
+  signal?: AbortSignal,
+): Promise<StreamSessionResponse> {
+  const { data } = await api.post<StreamSessionResponse>(
+    `/songs/${encodeURIComponent(songId)}/stream-session`,
+    undefined,
+    withSignal(signal),
+  )
+  return data
+}
+
+export function resolveStreamEndpointUrl(streamPathOrUrl: string): string {
+  const trimmed = streamPathOrUrl.trim()
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed
+  }
+  const baseUrl = resolveApiBaseUrl(api.defaults.baseURL ?? import.meta.env.VITE_API_BASE_URL)
+  const normalizedPath = trimmed.startsWith('/api/')
+    ? trimmed.slice('/api'.length)
+    : trimmed.startsWith('/')
+      ? trimmed
+      : `/${trimmed}`
+  return `${baseUrl}${normalizedPath}`
 }
 
 export async function requestSignedStreamUrl(

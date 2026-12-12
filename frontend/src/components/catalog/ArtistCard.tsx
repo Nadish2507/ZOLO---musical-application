@@ -1,9 +1,10 @@
+import { memo } from 'react'
 import { BadgeCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Artwork } from '@/components/ui/Artwork'
 import type { Artist } from '@/types/catalog'
 
-export function ArtistCard({ artist }: { artist: Artist }) {
+export const ArtistCard = memo(function ArtistCard({ artist }: { artist: Artist }) {
   return (
     <Link
       to={`/artist/${artist.id}`}
@@ -21,4 +22,4 @@ export function ArtistCard({ artist }: { artist: Artist }) {
       </p>
     </Link>
   )
-}
+})

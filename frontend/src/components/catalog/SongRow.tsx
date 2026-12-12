@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react'
+import { memo, type MouseEvent, type ReactNode } from 'react'
 import { FolderPlus, Heart, ListPlus, ListStart, Pause, Play } from 'lucide-react'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
 import { Artwork } from '@/components/ui/Artwork'
@@ -18,7 +18,7 @@ interface SongRowProps {
   trailing?: ReactNode
 }
 
-export function SongRow({
+export const SongRow = memo(function SongRow({
   song,
   index,
   contextQueue,
@@ -28,7 +28,9 @@ export function SongRow({
   const isCurrent = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id === song.id,
   )
-  const isPlaying = usePlayerStore((state) => state.isPlaying)
+  const isPlaying = usePlayerStore(
+    (state) => state.queue[state.currentIndex]?.id === song.id && state.isPlaying,
+  )
   const selectTrack = usePlayerStore((state) => state.selectTrack)
   const play = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
@@ -179,4 +181,4 @@ export function SongRow({
       </div>
     </div>
   )
-}
+})

@@ -73,6 +73,16 @@ export interface SongCard {
   trackNumber?: number | null
   releaseDate?: string | null
   playCount?: number
+  hasAudio?: boolean
+}
+
+export interface StreamSessionResponse {
+  songId: string
+  streamUrl: string
+  mimeType: string
+  fileSizeBytes: number
+  durationSeconds: number
+  expiresInSeconds: number
 }
 
 export interface SongSummary extends SongCard {

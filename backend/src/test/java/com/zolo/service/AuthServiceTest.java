@@ -106,7 +106,7 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login(new com.zolo.dto.auth.LoginRequest("a@zolo.app", "wrong")))
                 .isInstanceOf(UnauthorizedException.class)
-                .hasMessageContaining("Invalid email or password");
+                .hasMessageContaining("Invalid username/email or password");
     }
 
     @Test

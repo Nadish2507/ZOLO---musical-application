@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zolo.entity.User;
 import com.zolo.repository.RefreshTokenRepository;
 import com.zolo.repository.UserRepository;
 import jakarta.servlet.http.Cookie;
@@ -122,9 +123,9 @@ class AuthAndUserIntegrationTest {
                         .content(passwordBody))
                 .andExpect(status().isNoContent());
 
-        // Login with new password
+        // Login with new password (email)
         String loginBody = objectMapper.writeValueAsString(Map.of(
-                "email", "alex@zolo.app",
+                "identifier", "alex@zolo.app",
                 "password", "NewStrongPass456"
         ));
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
@@ -160,5 +161,125 @@ class AuthAndUserIntegrationTest {
         mockMvc.perform(post("/api/auth/logout"))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("Max-Age=0")));
+    }
+
+    @Test
+    void supportsUsernameOrEmailLoginAndRejectsInvalidUnknownAndDisabledAccounts() throws Exception {
+        String registerBody = objectMapper.writeValueAsString(Map.of(
+                "email", "NadishR25@gmail.com",
+                "username", "Nadish_R",
+                "password", "StrongPass123",
+                "displayName", "Nadish"
+        ));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.username").value("Nadish_R"))
+                .andExpect(jsonPath("$.user.email").value("nadishr25@gmail.com"));
+
+        // Login with exact username
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "Nadish_R",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.user.username").value("Nadish_R"))
+                .andExpect(jsonPath("$.user.email").value("nadishr25@gmail.com"))
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, Matchers.containsString("HttpOnly")));
+
+        // Login with case-insensitive username
+        MvcResult usernameLoginResult = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "nadish_r",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("Nadish_R"))
+                .andReturn();
+        Cookie refreshCookie = usernameLoginResult.getResponse().getCookie("zolo_refresh_token");
+        assertThat(refreshCookie).isNotNull();
+
+        // Refresh rotation succeeds after username login
+        mockMvc.perform(post("/api/auth/refresh").cookie(refreshCookie))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("Nadish_R"));
+
+        // Login with email (case-insensitive)
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "NadishR25@Gmail.com",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.user.username").value("Nadish_R"))
+                .andExpect(jsonPath("$.user.email").value("nadishr25@gmail.com"));
+
+        // Generic error on wrong password (with username and email)
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "Nadish_R",
+                                "password", "WrongPass999"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username/email or password."));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "nadishr25@gmail.com",
+                                "password", "WrongPass999"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username/email or password."));
+
+        // Identical generic error on unknown username and unknown email
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "unknown_user_404",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username/email or password."));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "missing@zolo.app",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid username/email or password."));
+
+        // Disabled account rejected for both username and email
+        User saved = userRepository.findByUsernameIgnoreCase("Nadish_R").orElseThrow();
+        saved.setEnabled(false);
+        userRepository.saveAndFlush(saved);
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "Nadish_R",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Account is disabled."));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "identifier", "nadishr25@gmail.com",
+                                "password", "StrongPass123"
+                        ))))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Account is disabled."));
     }
 }

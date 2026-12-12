@@ -4,6 +4,11 @@ server:
 spring:
   application:
     name: zolo-backend
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${ZOLO_MAX_AUDIO_UPLOAD_SIZE:50MB}
+      max-request-size: ${ZOLO_MAX_AUDIO_UPLOAD_SIZE:50MB}
   datasource:
     url: ${ZOLO_DB_URL:jdbc:mysql://localhost:3306/zolo_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&connectionTimeZone=UTC}
     username: ${ZOLO_DB_USERNAME:zolo_user}
@@ -51,4 +56,8 @@ zolo:
   storage:
     provider: ${ZOLO_STORAGE_PROVIDER:cloudinary}
     cloud-name: ${ZOLO_STORAGE_CLOUD_NAME:}
-    signed-url-ttl-seconds: 300
+    api-key: ${ZOLO_STORAGE_API_KEY:}
+    api-secret: ${ZOLO_STORAGE_API_SECRET:}
+    upload-folder: ${ZOLO_STORAGE_UPLOAD_FOLDER:zolo/audio}
+    signed-url-ttl-seconds: ${ZOLO_STORAGE_SIGNED_URL_TTL_SECONDS:300}
+    max-file-size-bytes: ${ZOLO_STORAGE_MAX_FILE_SIZE_BYTES:52428800}

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import {
   AlertTriangle,
   Heart,
@@ -22,14 +23,43 @@ import { useLibraryStore } from '@/stores/libraryStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
 
-export function PlayBar() {
+const PlayBarProgress = memo(function PlayBarProgress({
+  fallbackDuration,
+  canSeek,
+}: {
+  fallbackDuration: number
+  canSeek: boolean
+}) {
+  const positionSeconds = usePlayerStore((state) => state.positionSeconds)
+  const durationSeconds = usePlayerStore((state) => state.durationSeconds)
+  const seek = usePlayerStore((state) => state.seek)
+  const effectiveDuration = durationSeconds > 0 ? durationSeconds : fallbackDuration
+
+  return (
+    <div className="hidden w-full max-w-sm items-center gap-2 md:flex">
+      <span className="tabular text-[11px] text-muted">{formatTime(positionSeconds)}</span>
+      <input
+        type="range"
+        aria-label="Playback progress"
+        min={0}
+        max={effectiveDuration || 100}
+        step={0.1}
+        value={effectiveDuration > 0 ? Math.min(positionSeconds, effectiveDuration) : 0}
+        disabled={!canSeek}
+        onChange={(event) => seek(Number(event.target.value))}
+        className="seek"
+      />
+      <span className="tabular text-[11px] text-muted">{formatTime(effectiveDuration)}</span>
+    </div>
+  )
+})
+
+export const PlayBar = memo(function PlayBar() {
   const queue = usePlayerStore((state) => state.queue)
   const currentIndex = usePlayerStore((state) => state.currentIndex)
   const isPlaying = usePlayerStore((state) => state.isPlaying)
   const isBuffering = usePlayerStore((state) => state.isBuffering)
   const audioError = usePlayerStore((state) => state.audioError)
-  const positionSeconds = usePlayerStore((state) => state.positionSeconds)
-  const durationSeconds = usePlayerStore((state) => state.durationSeconds)
   const volume = usePlayerStore((state) => state.volume)
   const muted = usePlayerStore((state) => state.muted)
   const shuffle = usePlayerStore((state) => state.shuffle)
@@ -38,23 +68,22 @@ export function PlayBar() {
   const togglePlay = usePlayerStore((state) => state.togglePlay)
   const next = usePlayerStore((state) => state.next)
   const previous = usePlayerStore((state) => state.previous)
-  const seek = usePlayerStore((state) => state.seek)
   const setVolume = usePlayerStore((state) => state.setVolume)
   const toggleMuted = usePlayerStore((state) => state.toggleMuted)
   const toggleShuffle = usePlayerStore((state) => state.toggleShuffle)
   const cycleRepeat = usePlayerStore((state) => state.cycleRepeat)
 
-  const likedSongIds = useLibraryStore((state) => state.likedSongIds)
+  const currentTrack = queue[currentIndex] ?? null
+  const isLiked = useLibraryStore((state) =>
+    currentTrack ? state.likedSongIds.includes(currentTrack.id) : false,
+  )
   const toggleLikeSong = useLibraryStore((state) => state.toggleLikeSong)
 
   const queueOpen = useUiStore((state) => state.queueOpen)
   const toggleQueue = useUiStore((state) => state.toggleQueue)
   const setFullscreenPlayerOpen = useUiStore((state) => state.setFullscreenPlayerOpen)
 
-  const currentTrack = queue[currentIndex] ?? null
-  const isLiked = currentTrack ? likedSongIds.includes(currentTrack.id) : false
-  const effectiveDuration =
-    durationSeconds > 0 ? durationSeconds : (currentTrack?.durationSeconds ?? 0)
+  const canSeek = Boolean(currentTrack && (currentTrack.audioUrl || currentTrack.hasAudio))
 
   return (
     <section
@@ -199,21 +228,10 @@ export function PlayBar() {
             </IconButton>
           </div>
 
-          <div className="hidden w-full max-w-sm items-center gap-2 md:flex">
-            <span className="tabular text-[11px] text-muted">{formatTime(positionSeconds)}</span>
-            <input
-              type="range"
-              aria-label="Playback progress"
-              min={0}
-              max={effectiveDuration || 100}
-              step={0.1}
-              value={effectiveDuration > 0 ? Math.min(positionSeconds, effectiveDuration) : 0}
-              disabled={!currentTrack?.audioUrl}
-              onChange={(event) => seek(Number(event.target.value))}
-              className="seek"
-            />
-            <span className="tabular text-[11px] text-muted">{formatTime(effectiveDuration)}</span>
-          </div>
+          <PlayBarProgress
+            fallbackDuration={currentTrack?.durationSeconds ?? 0}
+            canSeek={canSeek}
+          />
         </div>
 
         <div className="flex items-center justify-end gap-1.5 md:w-1/3">
@@ -261,4 +279,4 @@ export function PlayBar() {
       </div>
     </section>
   )
-}
+})

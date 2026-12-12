@@ -212,8 +212,18 @@ describe('Demo Audio Generation & AudioEngine Playback Lifecycle', () => {
 
     expect(usePlayerStore.getState().positionSeconds).toBe(6.2)
     const slider = within(player).getByRole('slider', { name: /playback progress/i }) as HTMLInputElement
+    expect(slider).not.toBeDisabled()
     expect(Number(slider.value)).toBe(6.2)
     expect(within(player).getByText('0:06')).toBeInTheDocument()
+
+    // Demo audio supports seeking forward and backward via slider
+    fireEvent.change(slider, { target: { value: '14.5' } })
+    expect(usePlayerStore.getState().positionSeconds).toBe(14.5)
+    expect(audio.currentTime).toBe(14.5)
+
+    fireEvent.change(slider, { target: { value: '6.2' } })
+    expect(usePlayerStore.getState().positionSeconds).toBe(6.2)
+    expect(audio.currentTime).toBe(6.2)
 
     // Pause keeps position and stops playback
     const loadCallsBeforePause = loadSpy.mock.calls.length

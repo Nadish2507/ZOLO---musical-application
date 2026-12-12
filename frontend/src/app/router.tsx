@@ -1,6 +1,6 @@
 import { lazy } from 'react'
 import { createBrowserRouter, type RouteObject } from 'react-router-dom'
-import { GuestOnlyRoute } from '@/components/auth/RouteGuards'
+import { GuestOnlyRoute, RequireAdmin } from '@/components/auth/RouteGuards'
 import { AppShell } from '@/components/layout/AppShell'
 
 const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })))
@@ -63,7 +63,14 @@ export const routes: RouteObject[] = [
           </GuestOnlyRoute>
         ),
       },
-      { path: 'admin', element: <AdminDashboardPage /> },
+      {
+        path: 'admin',
+        element: <RequireAdmin />,
+        children: [
+          { index: true, element: <AdminDashboardPage /> },
+          { path: '*', element: <AdminDashboardPage /> },
+        ],
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

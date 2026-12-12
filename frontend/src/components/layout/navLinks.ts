@@ -30,7 +30,7 @@ export const MOBILE_BAR_ITEMS: NavItem[] = PRIMARY_NAV_ITEMS.filter(
 )
 
 export const ADMIN_NAV_ITEM: NavItem = {
-  label: 'Admin Dashboard',
+  label: 'Admin Studio',
   to: '/admin',
   icon: ShieldCheck,
 }

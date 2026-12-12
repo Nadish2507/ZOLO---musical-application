@@ -1,16 +1,18 @@
-import { useEffect } from 'react'
+import { memo, useEffect } from 'react'
 import { ListMusic, LogOut, X } from 'lucide-react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { Logo } from '@/components/brand/Logo'
 import { ADMIN_NAV_ITEM, MOBILE_BAR_ITEMS, PRIMARY_NAV_ITEMS } from '@/components/layout/navLinks'
 import { cn } from '@/lib/cn'
-import { useAuthStore } from '@/stores/authStore'
+import { hasAdminRole, useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { useUiStore } from '@/stores/uiStore'
 
-export function MobileNav() {
+export const MobileNav = memo(function MobileNav() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const isAdmin = isAuthenticated && hasAdminRole(user)
   const logout = useAuthStore((state) => state.logout)
   const mobileNavOpen = useUiStore((state) => state.mobileNavOpen)
   const setMobileNavOpen = useUiStore((state) => state.setMobileNavOpen)
@@ -84,19 +86,23 @@ export function MobileNav() {
                 )
               })}
 
-              <NavLink
-                to={ADMIN_NAV_ITEM.to}
-                onClick={closeDrawer}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
-                    isActive ? 'bg-raised text-ink' : 'text-muted hover:bg-white/5 hover:text-ink',
-                  )
-                }
-              >
-                <ADMIN_NAV_ITEM.icon className="h-4 w-4 text-accent-soft" aria-hidden="true" />
-                <span>{ADMIN_NAV_ITEM.label}</span>
-              </NavLink>
+              {isAdmin ? (
+                <NavLink
+                  to={ADMIN_NAV_ITEM.to}
+                  onClick={closeDrawer}
+                  className={({ isActive }) =>
+                    cn(
+                      'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                      isActive
+                        ? 'border border-accent/35 bg-raised text-ink shadow-sm'
+                        : 'border border-transparent text-muted hover:bg-white/5 hover:text-ink',
+                    )
+                  }
+                >
+                  <ADMIN_NAV_ITEM.icon className="h-4 w-4 text-accent-soft" aria-hidden="true" />
+                  <span>{ADMIN_NAV_ITEM.label}</span>
+                </NavLink>
+              ) : null}
             </nav>
 
             {playlists.length > 0 ? (
@@ -196,4 +202,4 @@ export function MobileNav() {
       </nav>
     </>
   )
-}
+})

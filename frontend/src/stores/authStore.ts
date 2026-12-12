@@ -14,7 +14,10 @@ export function hasAdminRole(user: AuthUser | null): boolean {
   if (!user || !Array.isArray(user.roles)) {
     return false
   }
-  return user.roles.includes('ROLE_ADMIN') || user.roles.includes('ADMIN')
+  return user.roles.some((role) => {
+    const normalized = String(role).trim().toUpperCase()
+    return normalized === 'ROLE_ADMIN' || normalized === 'ADMIN'
+  })
 }
 
 interface AuthState {

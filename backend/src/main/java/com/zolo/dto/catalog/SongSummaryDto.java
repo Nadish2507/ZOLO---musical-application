@@ -23,6 +23,7 @@ public record SongSummaryDto(
         String artworkUrl,
         String coverSeed,
         LocalDate releaseDate,
-        long playCount
+        long playCount,
+        boolean hasAudio
 ) {
 }

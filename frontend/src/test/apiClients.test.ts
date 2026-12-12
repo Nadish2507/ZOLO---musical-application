@@ -245,7 +245,7 @@ describe('Axios API clients, 401 refresh interceptor & error handling', () => {
     expect(onUnauthorized).not.toHaveBeenCalled()
 
     // Login 401 must NOT trigger refresh
-    await expect(authApi.login({ email: 'a@zolo.app', password: 'wrong' })).rejects.toThrow()
+    await expect(authApi.login({ identifier: 'a@zolo.app', password: 'wrong' })).rejects.toThrow()
     expect(refreshCalls).toBe(0)
 
     // Endpoint still returning 401 after 1 refresh must NOT loop infinitely

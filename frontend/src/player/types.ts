@@ -21,6 +21,7 @@ export interface PlayerTrack {
   artworkUrl?: string | null
   durationSeconds: number
   audioUrl?: string
+  hasAudio?: boolean
   isDemoAudio?: boolean
   audioLabel?: string
 }

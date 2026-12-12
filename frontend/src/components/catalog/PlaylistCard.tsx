@@ -1,3 +1,4 @@
+import { memo, type MouseEvent } from 'react'
 import { Globe, Lock, Play } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Artwork } from '@/components/ui/Artwork'
@@ -17,7 +18,7 @@ interface PlaylistCardProps {
   badge?: string
 }
 
-export function PlaylistCard({
+export const PlaylistCard = memo(function PlaylistCard({
   id,
   title,
   description,
@@ -29,7 +30,7 @@ export function PlaylistCard({
 }: PlaylistCardProps) {
   const playQueue = usePlayerStore((state) => state.playQueue)
 
-  const handlePlay = (event: React.MouseEvent) => {
+  const handlePlay = (event: MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
     const sourceTracks =
@@ -88,4 +89,4 @@ export function PlaylistCard({
       </p>
     </Link>
   )
-}
+})

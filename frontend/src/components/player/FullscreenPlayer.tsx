@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
 import {
   AlertTriangle,
   ChevronDown,
@@ -28,8 +28,15 @@ import { useLibraryStore } from '@/stores/libraryStore'
 import { usePlayerStore } from '@/stores/playerStore'
 import { useUiStore } from '@/stores/uiStore'
 
-export function FullscreenPlayer() {
+export const FullscreenPlayer = memo(function FullscreenPlayer() {
   const fullscreenOpen = useUiStore((state) => state.fullscreenPlayerOpen)
+  if (!fullscreenOpen) {
+    return null
+  }
+  return <FullscreenPlayerContent />
+})
+
+function FullscreenPlayerContent() {
   const setFullscreenOpen = useUiStore((state) => state.setFullscreenPlayerOpen)
   const [mobileTab, setMobileTab] = useState<'player' | 'queue'>('player')
 
@@ -61,9 +68,6 @@ export function FullscreenPlayer() {
   const setSleepTimer = useUiStore((state) => state.setSleepTimer)
 
   useEffect(() => {
-    if (!fullscreenOpen) {
-      return
-    }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setFullscreenOpen(false)
@@ -71,14 +75,11 @@ export function FullscreenPlayer() {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [fullscreenOpen, setFullscreenOpen])
-
-  if (!fullscreenOpen) {
-    return null
-  }
+  }, [setFullscreenOpen])
 
   const track = queue[currentIndex] ?? null
   const isLiked = track ? likedSongIds.includes(track.id) : false
+  const canSeek = Boolean(track && (track.audioUrl || track.hasAudio))
   const effectiveDuration = durationSeconds > 0 ? durationSeconds : (track?.durationSeconds ?? 0)
 
   return (
@@ -238,7 +239,7 @@ export function FullscreenPlayer() {
                 max={effectiveDuration || 100}
                 step={0.1}
                 value={effectiveDuration > 0 ? Math.min(positionSeconds, effectiveDuration) : 0}
-                disabled={!track?.audioUrl}
+                disabled={!canSeek}
                 onChange={(event) => seek(Number(event.target.value))}
                 className="seek flex-1"
               />

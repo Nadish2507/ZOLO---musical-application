@@ -20,6 +20,7 @@ public record SongCardDto(
         String genreName,
         List<GenreDto> genres,
         Integer trackNumber,
-        long playCount
+        long playCount,
+        boolean hasAudio
 ) {
 }

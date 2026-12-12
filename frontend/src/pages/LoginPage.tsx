@@ -8,6 +8,7 @@ import { TextField } from '@/components/ui/TextField'
 import { useAuthStore } from '@/stores/authStore'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,50}$/
 
 function resolvePostLoginPath(state: unknown): string {
   if (!state || typeof state !== 'object' || !('from' in state)) {
@@ -28,7 +29,7 @@ export function LoginPage() {
   const location = useLocation()
   const login = useAuthStore((state) => state.login)
 
-  const [email, setEmail] = useState('')
+  const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -37,8 +38,16 @@ export function LoginPage() {
 
   const validate = () => {
     const nextErrors: Record<string, string> = {}
-    if (!EMAIL_PATTERN.test(email.trim())) {
-      nextErrors.email = 'Enter a valid email address.'
+    const trimmedIdentifier = identifier.trim()
+    if (!trimmedIdentifier) {
+      nextErrors.identifier = 'Username or email is required.'
+    } else if (trimmedIdentifier.includes('@')) {
+      if (!EMAIL_PATTERN.test(trimmedIdentifier)) {
+        nextErrors.identifier = 'Enter a valid email address.'
+      }
+    } else if (!USERNAME_PATTERN.test(trimmedIdentifier)) {
+      nextErrors.identifier =
+        'Enter a valid username (3–50 characters, no spaces) or email address.'
     }
     if (password.length < 6) {
       nextErrors.password = 'Password must be at least 6 characters.'
@@ -55,7 +64,7 @@ export function LoginPage() {
     }
     setSubmitting(true)
     try {
-      await login({ email: email.trim(), password })
+      await login({ identifier: identifier.trim(), password })
       navigate(resolvePostLoginPath(location.state), { replace: true })
     } catch (error) {
       const serverFields = getFieldErrors(error)
@@ -90,19 +99,19 @@ export function LoginPage() {
         className="grid gap-4 rounded-2xl border border-line bg-surface p-6"
       >
         <TextField
-          label="Email"
-          type="email"
-          name="email"
-          autoComplete="email"
-          placeholder="Your email"
-          value={email}
+          label="Username or Email"
+          type="text"
+          name="identifier"
+          autoComplete="username"
+          placeholder="Enter your username or email"
+          value={identifier}
           onChange={(event) => {
-            setEmail(event.target.value)
-            if (fieldErrors.email) {
-              setFieldErrors((prev) => ({ ...prev, email: undefined }))
+            setIdentifier(event.target.value)
+            if (fieldErrors.identifier || fieldErrors.email) {
+              setFieldErrors((prev) => ({ ...prev, identifier: undefined, email: undefined }))
             }
           }}
-          error={fieldErrors.email}
+          error={fieldErrors.identifier ?? fieldErrors.email}
           required
         />
         <TextField

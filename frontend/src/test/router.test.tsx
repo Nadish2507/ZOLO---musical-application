@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { type AxiosAdapter } from 'axios'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { api } from '@/api/client'
 import { routes } from '@/app/router'
+import { useAuthStore } from '@/stores/authStore'
 import {
   catalogueCounts,
   getAlbumPage,
@@ -111,6 +112,24 @@ function installCatalogMockAdapter(): AxiosAdapter {
         config,
       }
     }
+    if (url === '/admin/health') {
+      return {
+        data: { status: 'UP', service: 'zolo-admin' },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      }
+    }
+    if (url === '/admin/stats') {
+      return {
+        data: { totalUsers: 2, totalSongs: 10, totalArtists: 4, totalAlbums: 3, totalStreams: 20 },
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      }
+    }
     return { data: [], status: 200, statusText: 'OK', headers: {}, config }
   }
 }
@@ -126,6 +145,8 @@ describe('ZOLO router', () => {
   const originalAdapter = api.defaults.adapter
 
   beforeEach(() => {
+    useAuthStore.getState().clearSession()
+    useAuthStore.setState({ isInitializing: false, hasInitialized: true })
     api.defaults.adapter = installCatalogMockAdapter()
   })
 
@@ -160,7 +181,7 @@ describe('ZOLO router', () => {
     expect(await screen.findByRole('heading', { name: 'Violet Hour' })).toBeInTheDocument()
   })
 
-  it('renders library, auth, settings, and admin routes', async () => {
+  it('renders normal public, library, auth, and settings routes cleanly', async () => {
     const cases: Array<[string, RegExp]> = [
       ['/library', /your library/i],
       ['/liked', /liked songs/i],
@@ -168,7 +189,6 @@ describe('ZOLO router', () => {
       ['/settings', /settings/i],
       ['/login', /sign in to zolo/i],
       ['/register', /join zolo/i],
-      ['/admin', /zolo admin dashboard/i],
     ]
 
     for (const [path, heading] of cases) {
@@ -176,6 +196,65 @@ describe('ZOLO router', () => {
       expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
       view.unmount()
     }
+  })
+
+  it('protects /admin and /admin/* routes across guest, ROLE_USER, ROLE_ADMIN, and logout transitions', async () => {
+    // Guest visiting /admin is redirected to /login
+    const guestView = renderRoute('/admin')
+    expect(await screen.findByRole('heading', { level: 1, name: /sign in to zolo/i })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /zolo admin dashboard/i })).not.toBeInTheDocument()
+    guestView.unmount()
+
+    // ROLE_USER visiting /admin and child routes (/admin/songs, /admin/users) sees Access Denied without rendering AdminDashboardPage
+    useAuthStore.getState().setSession({
+      accessToken: 'user-jwt',
+      user: {
+        id: 10,
+        email: 'test1@zolo.app',
+        username: 'Test1',
+        displayName: 'Test1',
+        bio: null,
+        roles: ['ROLE_USER'],
+      },
+    })
+
+    for (const adminPath of ['/admin', '/admin/songs', '/admin/users']) {
+      const userView = renderRoute(adminPath)
+      expect(
+        await screen.findByRole('heading', { level: 1, name: /administrator access required/i }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /zolo admin dashboard/i })).not.toBeInTheDocument()
+      const sidebar = screen.getByRole('complementary', { name: /primary sidebar/i })
+      expect(within(sidebar).queryByRole('link', { name: /admin studio/i })).not.toBeInTheDocument()
+      userView.unmount()
+    }
+
+    // ROLE_ADMIN opens /admin -> dashboard renders and Admin Studio link is visible
+    useAuthStore.getState().setSession({
+      accessToken: 'admin-jwt',
+      user: {
+        id: 1,
+        email: 'admin@zolo.app',
+        username: 'zolo_admin',
+        displayName: 'Zolo Admin',
+        bio: null,
+        roles: ['ROLE_USER', 'ROLE_ADMIN'],
+      },
+    })
+
+    const adminView = renderRoute('/admin')
+    expect(await screen.findByRole('heading', { level: 1, name: /zolo admin dashboard/i })).toBeInTheDocument()
+    const adminSidebar = screen.getByRole('complementary', { name: /primary sidebar/i })
+    expect(within(adminSidebar).getByRole('link', { name: /admin studio/i })).toBeInTheDocument()
+
+    // Logout while on /admin immediately removes admin dashboard and redirects to /login
+    act(() => {
+      useAuthStore.getState().clearSession()
+    })
+    expect(await screen.findByRole('heading', { level: 1, name: /sign in to zolo/i })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /zolo admin dashboard/i })).not.toBeInTheDocument()
+    expect(within(adminSidebar).queryByRole('link', { name: /admin studio/i })).not.toBeInTheDocument()
+    adminView.unmount()
   })
 
   it('renders NotFoundPage for unknown routes', async () => {

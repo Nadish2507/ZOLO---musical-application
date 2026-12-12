@@ -15,6 +15,7 @@ public interface ArtistRepository extends JpaRepository<Artist, Long> {
     Optional<Artist> findByPublicIdAndReleaseStatus(String publicId, ReleaseStatus releaseStatus);
     boolean existsByPublicId(String publicId);
     long countByReleaseStatus(ReleaseStatus releaseStatus);
+    List<Artist> findAllByOrderByNameAsc();
 
     List<Artist> findByReleaseStatusOrderByVerifiedDescNameAsc(ReleaseStatus releaseStatus, Pageable pageable);
 

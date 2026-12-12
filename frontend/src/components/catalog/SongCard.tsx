@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react'
+import { memo, type MouseEvent } from 'react'
 import { FolderPlus, Heart, ListPlus, ListStart, Pause, Play } from 'lucide-react'
 import { ArtistCredits } from '@/components/player/ArtistCredits'
 import { Artwork } from '@/components/ui/Artwork'
@@ -15,11 +15,13 @@ interface SongCardProps {
   contextQueue?: SongCardData[]
 }
 
-export function SongCard({ song, contextQueue }: SongCardProps) {
+export const SongCard = memo(function SongCard({ song, contextQueue }: SongCardProps) {
   const isCurrent = usePlayerStore(
     (state) => state.queue[state.currentIndex]?.id === song.id,
   )
-  const isPlaying = usePlayerStore((state) => state.isPlaying)
+  const isPlaying = usePlayerStore(
+    (state) => state.queue[state.currentIndex]?.id === song.id && state.isPlaying,
+  )
   const selectTrack = usePlayerStore((state) => state.selectTrack)
   const play = usePlayerStore((state) => state.play)
   const togglePlay = usePlayerStore((state) => state.togglePlay)
@@ -151,4 +153,4 @@ export function SongCard({ song, contextQueue }: SongCardProps) {
       </div>
     </article>
   )
-}
+})

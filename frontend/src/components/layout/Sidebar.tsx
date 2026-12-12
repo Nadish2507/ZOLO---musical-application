@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { memo, useEffect, useState, type FormEvent } from 'react'
 import { ListMusic, Plus } from 'lucide-react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { fetchPublicPlaylists } from '@/api/catalog'
@@ -6,15 +6,16 @@ import { getErrorMessage } from '@/api/errors'
 import { Logo } from '@/components/brand/Logo'
 import { ADMIN_NAV_ITEM, PRIMARY_NAV_ITEMS } from '@/components/layout/navLinks'
 import { cn } from '@/lib/cn'
-import { useAuthStore } from '@/stores/authStore'
+import { hasAdminRole, useAuthStore } from '@/stores/authStore'
 import { useLibraryStore } from '@/stores/libraryStore'
 import { useUiStore } from '@/stores/uiStore'
 import type { Playlist } from '@/types/catalog'
 
-export function Sidebar() {
+export const Sidebar = memo(function Sidebar() {
   const navigate = useNavigate()
   const user = useAuthStore((state) => state.user)
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+  const isAdmin = isAuthenticated && hasAdminRole(user)
   const playlists = useLibraryStore((state) => state.playlists)
   const createPlaylist = useLibraryStore((state) => state.createPlaylist)
   const showLibraryNotice = useUiStore((state) => state.showLibraryNotice)
@@ -71,7 +72,7 @@ export function Sidebar() {
   return (
     <aside
       aria-label="Primary sidebar"
-      className="hidden w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex"
+      className="hidden w-64 shrink-0 flex-col border-r border-line bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:pb-20"
     >
       <div className="border-b border-line px-5 py-5">
         <Link to="/" className="inline-flex flex-col gap-1 focus-visible:rounded-lg">
@@ -104,6 +105,23 @@ export function Sidebar() {
             </NavLink>
           )
         })}
+
+        {isAdmin ? (
+          <NavLink
+            to={ADMIN_NAV_ITEM.to}
+            className={({ isActive }) =>
+              cn(
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition',
+                isActive
+                  ? 'border border-accent/35 bg-raised text-ink shadow-sm'
+                  : 'border border-transparent text-muted hover:bg-white/5 hover:text-ink',
+              )
+            }
+          >
+            <ADMIN_NAV_ITEM.icon className="h-4 w-4 shrink-0 text-accent-soft" aria-hidden="true" />
+            <span>{ADMIN_NAV_ITEM.label}</span>
+          </NavLink>
+        ) : null}
       </nav>
 
       <div className="flex min-h-0 flex-1 flex-col border-t border-line px-3 py-4">
@@ -206,21 +224,6 @@ export function Sidebar() {
       </div>
 
       <div className="border-t border-line p-3">
-        <NavLink
-          to={ADMIN_NAV_ITEM.to}
-          className={({ isActive }) =>
-            cn(
-              'mb-2 flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium transition',
-              isActive
-                ? 'border border-accent/35 bg-raised text-ink'
-                : 'text-muted hover:bg-white/5 hover:text-ink',
-            )
-          }
-        >
-          <ADMIN_NAV_ITEM.icon className="h-4 w-4 text-accent-soft" aria-hidden="true" />
-          <span>{ADMIN_NAV_ITEM.label}</span>
-        </NavLink>
-
         <div className="rounded-xl border border-line bg-canvas/70 p-3">
           {user ? (
             <div className="text-xs">
@@ -239,4 +242,4 @@ export function Sidebar() {
       </div>
     </aside>
   )
-}
+})

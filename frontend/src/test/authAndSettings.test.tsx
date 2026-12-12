@@ -25,20 +25,26 @@ describe('Phase 5 Auth validation & Settings', () => {
     const user = userEvent.setup()
     renderAt('/login')
 
-    const emailInput = (await screen.findByLabelText(/^email$/i)) as HTMLInputElement
-    expect(emailInput.placeholder).toBe('Your email')
-    expect(emailInput.value).toBe('')
+    const identifierInput = (await screen.findByLabelText(/^username or email$/i)) as HTMLInputElement
+    expect(identifierInput.placeholder).toBe('Enter your username or email')
+    expect(identifierInput.value).toBe('')
     const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement
     expect(passwordInput.placeholder).toBe('Your password')
     expect(passwordInput.value).toBe('')
     expect(passwordInput.type).toBe('password')
 
-    await user.type(emailInput, 'not-an-email')
+    // Invalid email format
+    await user.type(identifierInput, 'bad@invalid')
     await user.type(passwordInput, '123')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
-
     expect(screen.getByText(/enter a valid email address/i)).toBeInTheDocument()
     expect(screen.getByText(/at least 6 characters/i)).toBeInTheDocument()
+
+    // Invalid username containing spaces
+    await user.clear(identifierInput)
+    await user.type(identifierInput, 'bad user')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    expect(screen.getByText(/enter a valid username/i)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /toggle password visibility/i }))
     expect(passwordInput.type).toBe('text')

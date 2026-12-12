@@ -115,7 +115,7 @@ class FlywaySchemaAndPersistenceIntegrationTest {
                 String.class
         );
 
-        assertThat(versions).containsExactly("1", "2", "3", "4");
+        assertThat(versions).containsExactly("1", "2", "3", "4", "5");
         assertThat(roleRepository.findByName(Role.ROLE_USER)).isPresent();
         assertThat(roleRepository.findByName(Role.ROLE_ADMIN)).isPresent();
     }

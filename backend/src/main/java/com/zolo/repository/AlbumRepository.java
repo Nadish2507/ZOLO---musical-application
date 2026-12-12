@@ -17,6 +17,13 @@ public interface AlbumRepository extends JpaRepository<Album, Long> {
 
     @Query("""
             SELECT a FROM Album a
+            LEFT JOIN FETCH a.primaryArtist
+            ORDER BY a.title ASC, a.id ASC
+            """)
+    List<Album> findAllDetailedOrderByTitleAsc();
+
+    @Query("""
+            SELECT a FROM Album a
             JOIN FETCH a.primaryArtist pa
             WHERE a.publicId = :publicId
               AND a.releaseStatus = :status

@@ -52,6 +52,17 @@ public interface SongRepository extends JpaRepository<Song, Long> {
     List<Song> findAllDetailedByIdIn(@Param("ids") Collection<Long> ids);
 
     @Query("""
+            SELECT DISTINCT s FROM Song s
+            LEFT JOIN FETCH s.album a
+            LEFT JOIN FETCH a.primaryArtist
+            LEFT JOIN FETCH s.artistCredits sa
+            LEFT JOIN FETCH sa.artist
+            LEFT JOIN FETCH s.genres
+            ORDER BY s.createdAt DESC, s.id DESC
+            """)
+    List<Song> findAllDetailedOrderByCreatedAtDesc();
+
+    @Query("""
             SELECT s.id FROM Song s
             WHERE s.releaseStatus = :status
             ORDER BY s.publishedAt DESC, s.releaseDate DESC, s.id ASC

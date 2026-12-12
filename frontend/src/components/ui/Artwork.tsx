@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { memo, useId, useState } from 'react'
 import { cn } from '@/lib/cn'
 
 interface ArtworkProps {
@@ -17,7 +17,13 @@ function hashSeed(seed: string): number {
   return hash
 }
 
-export function Artwork({ seed, artworkUrl, alt = '', className, rounded = 'rounded-xl' }: ArtworkProps) {
+export const Artwork = memo(function Artwork({
+  seed,
+  artworkUrl,
+  alt = '',
+  className,
+  rounded = 'rounded-xl',
+}: ArtworkProps) {
   const reactId = useId().replace(/:/g, '')
   const [imageError, setImageError] = useState(false)
 
@@ -81,4 +87,4 @@ export function Artwork({ seed, artworkUrl, alt = '', className, rounded = 'roun
       ) : null}
     </svg>
   )
-}
+})

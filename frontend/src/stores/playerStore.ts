@@ -60,7 +60,7 @@ function getCurrentTrack(state: PlayerState): PlayerTrack | null {
 }
 
 function hasValidAudioSource(track: PlayerTrack | null): boolean {
-  return Boolean(track?.audioUrl && track.audioUrl.trim().length > 0)
+  return Boolean((track?.audioUrl && track.audioUrl.trim().length > 0) || track?.hasAudio)
 }
 
 function shuffleItems<T>(items: T[], keepFirst?: T): T[] {

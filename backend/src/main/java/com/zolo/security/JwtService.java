@@ -9,6 +9,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -68,6 +69,40 @@ public class JwtService {
     }
 
     public String extractEmail(String token) {
-        return parseAndValidate(token).getSubject();
+        Claims claims = parseAndValidate(token);
+        if ("AUDIO_STREAM".equals(claims.get("purpose", String.class))) {
+            throw new JwtException("Stream tickets cannot be used as general API bearer tokens.");
+        }
+        return claims.getSubject();
+    }
+
+    public String generateStreamTicket(String email, Long userId, String songPublicId, Duration ttl) {
+        Instant now = Instant.now();
+        Duration effectiveTtl = ttl != null && !ttl.isNegative() && !ttl.isZero()
+                ? ttl
+                : Duration.ofSeconds(300);
+        return Jwts.builder()
+                .issuer(properties.issuer())
+                .subject(email)
+                .id(UUID.randomUUID().toString())
+                .claim("uid", userId)
+                .claim("purpose", "AUDIO_STREAM")
+                .claim("song", songPublicId)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(effectiveTtl)))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    public String extractEmailForStreamTicket(String ticket, String expectedSongPublicId) {
+        Claims claims = parseAndValidate(ticket);
+        String purpose = claims.get("purpose", String.class);
+        String boundSong = claims.get("song", String.class);
+        if (!"AUDIO_STREAM".equals(purpose)
+                || expectedSongPublicId == null
+                || !expectedSongPublicId.equals(boundSong)) {
+            throw new JwtException("Stream ticket is not valid for this song.");
+        }
+        return claims.getSubject();
     }
 }

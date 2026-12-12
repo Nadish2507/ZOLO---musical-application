@@ -14,6 +14,7 @@ import com.zolo.repository.RoleRepository;
 import com.zolo.repository.UserRepository;
 import com.zolo.security.JwtService;
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -83,20 +84,29 @@ public class AuthService {
 
     @Transactional
     public AuthSessionResult login(LoginRequest request) {
-        String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
+        String trimmedIdentifier = request.identifier().trim();
         try {
             authenticationManager.authenticate(
-                    new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
+                    new UsernamePasswordAuthenticationToken(trimmedIdentifier, request.password())
             );
         } catch (DisabledException ex) {
             throw new UnauthorizedException("Account is disabled.");
         } catch (BadCredentialsException ex) {
-            throw new UnauthorizedException("Invalid email or password.");
+            throw new UnauthorizedException("Invalid username/email or password.");
         }
 
-        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(() -> new UnauthorizedException("Invalid email or password."));
+        User user = findByIdentifier(trimmedIdentifier)
+                .orElseThrow(() -> new UnauthorizedException("Invalid username/email or password."));
         return issueSession(user);
+    }
+
+    private Optional<User> findByIdentifier(String trimmedIdentifier) {
+        if (trimmedIdentifier.contains("@")) {
+            return userRepository.findByEmailIgnoreCase(trimmedIdentifier)
+                    .or(() -> userRepository.findByUsernameIgnoreCase(trimmedIdentifier));
+        }
+        return userRepository.findByUsernameIgnoreCase(trimmedIdentifier)
+                .or(() -> userRepository.findByEmailIgnoreCase(trimmedIdentifier));
     }
 
     @Transactional(noRollbackFor = UnauthorizedException.class)
